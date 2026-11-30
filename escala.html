@@ -1348,6 +1348,22 @@ function domSeg(cid){
   }));
   return max;
 }
+/* Qual domingo precisa virar folga para a sequência voltar ao limite: o
+   primeiro, dentro deste mês, em que a contagem passa do permitido.
+   Antes eu escolhia o (limite+1)-ésimo domingo TRABALHADO DO MÊS, como se a
+   contagem começasse no dia 1. Quando a sequência vinha do mês anterior — que
+   é o caso comum na virada do ano — o botão folgava um domingo lá no fim e o
+   aviso continuava aceso: a pessoa perdia o domingo e o problema ficava. */
+function domingoAFolgar(c){
+  const lim=limDom(c);
+  let run=domSegEntrada(c.id);
+  for(let d=1;d<=nDias();d++){
+    if(dsem(d)!==6)continue;
+    if(trabalha(c.id,d)){ run++; if(run>lim)return d; }
+    else run=0;
+  }
+  return null;
+}
 /* sequência que a pessoa traz ao entrar no mês ativo */
 function domSegEntrada(cid){
   let run=0;
@@ -1658,13 +1674,24 @@ function analisar(){
   EQ().filter(noRodizio).forEach(c=>{
     const ds=domSeg(c.id), lim=limDom(c);
     if(ds>lim){
-      const dom=[];for(let d=1;d<=n;d++)if(dsem(d)===6&&trabalha(c.id,d))dom.push(d);
+      const alvo=domingoAFolgar(c), vem=domSegEntrada(c.id);
+      /* de onde vem a sequência importa: quase todo aviso de virada de ano
+         nasce no mês anterior, e sem dizer isso o número parece erro do app */
+      const origem=vem
+        ? ` A conta não começa no dia 1: ${c.nome.split(' ')[0]} entra em ${rotMes().toLowerCase()} já com ${vem} domingo(s) seguido(s) trabalhado(s) em ${rotMesDe(mesAnterior(mesAtivo)).toLowerCase()}, e a lei não zera na virada do mês.`
+        : '';
       S.push({nivel:'c',titulo:`${c.nome} trabalha ${ds} domingos seguidos`,
-        detalhe:c.sexo==='F'
+        detalhe:(c.sexo==='F'
           ?`Mulheres têm direito a folga dominical a cada ${cicloDom(c)} semanas (art. 386 da CLT, conforme a jurisprudência do TST). Isso permite no máximo ${lim} domingo(s) seguido(s) de trabalho.`
-          :`Restaurantes e bares têm autorização permanente para funcionar aos domingos (Anexo IV da Portaria MTP 671/2021), e desde 23/11/2026 o repouso deve coincidir com o domingo ao menos uma vez a cada ${cicloDom(c)} semanas (art. 4º, §5º da Portaria MTE 2.041/2026, que revogou a regra de 7 semanas) — no máximo ${lim} domingos seguidos. O acordo coletivo pode exigir intervalo menor.`,
-        acao:dom.length>lim?()=>{setE(c.id,dom[lim],'F',true);}:null,
-        rotulo:dom.length>lim?`Folgar dia ${dom[lim]}`:null,seguro:true});
+          :`Restaurantes e bares têm autorização permanente para funcionar aos domingos (Anexo IV da Portaria MTP 671/2021), e desde 23/11/2026 o repouso deve coincidir com o domingo ao menos uma vez a cada ${cicloDom(c)} semanas (art. 4º, §5º da Portaria MTE 2.041/2026, que revogou a regra de 7 semanas) — no máximo ${lim} domingos seguidos. O acordo coletivo pode exigir intervalo menor.`)
+          +origem
+          +(vem>lim?` A sequência já tinha passado do limite antes de ${rotMes().toLowerCase()} começar: o ajuste que resolve de verdade é no mês anterior.`:'')
+          +(alvo?` Folgando o dia ${alvo} a sequência volta ao limite a partir dali; se ainda sobrar sequência longa mais adiante no mês, o aviso reaparece apontando o próximo domingo.`:''),
+        acao:alvo?()=>{setE(c.id,alvo,'F',true);}:null,
+        rotulo:alvo?`Folgar dia ${alvo}`:null,
+        /* tirar gente de domingo em lote esvazia o dia mais cheio da casa:
+           é correção legítima, mas tem de ser escolha de quem está olhando */
+        seguro:false});
     }
   });
 
@@ -2528,6 +2555,7 @@ function renderGrade(){
     time.forEach(c=>{
       let fg=0;for(let d=1;d<=n;d++)if(getE(c.id,d)==='F')fg++;
       const sq=maiorSeq(c.id), ds=domSeg(c.id), lim=limDom(c), mx=D.cfg.maxConsec||5;
+      const vem=domSegEntrada(c.id);
       h+=`<tr><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:4px 8px"
         title="${esc(c.nome)} · ${esc(c.cargo)||'—'}${c.contaCob===false?' · fora da cobertura':''}">
         <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${esc(c.nome)}</b>
@@ -2546,7 +2574,9 @@ function renderGrade(){
       h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b></td>
           <td style="text-align:center">${fg}</td>
           <td style="text-align:center"><b class="${sq>mx?'ruim':'ok'}">${sq}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${mx}</span></td>
-          <td style="text-align:center" title="Folga dominical exigida a cada ${cicloDom(c)} semanas"><b class="${ds>lim?'ruim':'ok'}">${ds}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${lim}</span></td></tr>`;
+          <td style="text-align:center" title="${esc(c.nome)}: ${ds} domingo(s) trabalhado(s) EM SEQUÊNCIA, no máximo ${lim}.${vem?` A contagem não começa no dia 1 — vem de ${vem} domingo(s) seguido(s) em ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:' A sequência começa dentro deste mês.'} Folga dominical exigida a cada ${cicloDom(c)} semanas.">
+            <b class="${ds>lim?'ruim':'ok'}">${ds}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${lim}</span>
+            ${vem?`<br><span style="font-size:8px;color:var(--fraco)">vem ${esc(rotMesDe(mesAnterior(mesAtivo)).split(' ')[0].slice(0,3).toLowerCase())} +${vem}</span>`:''}</td></tr>`;
     });
   });
   el.innerHTML=h+'</tbody></table><p style="margin-top:8px;font-size:11px;color:var(--fraco)">Passe o mouse sobre qualquer célula para ver o dia e o horário por extenso.</p>';
