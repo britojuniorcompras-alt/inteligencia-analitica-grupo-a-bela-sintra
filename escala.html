@@ -1435,8 +1435,22 @@ function domSegEntrada(cid){
     .forEach(ym=>domingosDoMes(ym).forEach(dia=>{run=trabalhouEm(cid,dia)?run+1:0;}));
   return run;
 }
-function maiorSeq(c){let mx=0,at=0;
-  for(let d=1;d<=nDias();d++){if(trabalha(c,d)){at++;mx=Math.max(mx,at);}else at=0;}
+/* Dias seguidos já trabalhados quando o mês começa. A regra dos 5 dias não
+   reinicia no dia 1: quem trabalhou 29, 30 e 31 de dezembro e emenda 1º, 2 e 3
+   de janeiro fez seis seguidos. Olhando só o mês aberto, o app via três e três
+   e não reclamava de nada — o mesmo ponto cego que já existia nos domingos. */
+function seqEntrada(cid){
+  const ant=mesAnterior(mesAtivo), n=nDiasDe(ant);
+  let run=0;
+  for(let d=n;d>=1;d--){
+    const v=getEm(ant,cid,d);
+    if(v==='F'||v==='FER'||ehAfast(v))break;
+    run++;
+  }
+  return run;
+}
+function maiorSeq(c){let at=seqEntrada(c),mx=0;
+  for(let d=1;d<=nDias();d++){if(trabalha(c,d)){at++;if(at>mx)mx=at;}else at=0;}
   return mx;}
 function fdsTrab(c){let n=0;for(let d=1;d<=nDias();d++){const w=dsem(d);if((w===5||w===6)&&trabalha(c,d))n++;}return n;}
 function getDem(s,w,t){return D.demanda?.[s]?.[w]?.[t]??0;}
@@ -2745,7 +2759,7 @@ function renderGrade(){
     time.forEach(c=>{
       let fg=0;for(let d=1;d<=n;d++)if(getE(c.id,d)==='F')fg++;
       const sq=maiorSeq(c.id), ds=domSeg(c.id), lim=limDom(c), mx=D.cfg.maxConsec||5;
-      const vem=domSegEntrada(c.id);
+      const vem=domSegEntrada(c.id), vemSeq=seqEntrada(c.id);
       h+=`<tr><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:4px 8px"
         title="${esc(c.nome)} · ${esc(c.cargo)||'—'}${c.contaCob===false?' · fora da cobertura':''}">
         <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${esc(c.nome)}</b>
@@ -2763,7 +2777,9 @@ function renderGrade(){
       }
       h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b></td>
           <td style="text-align:center">${fg}</td>
-          <td style="text-align:center"><b class="${sq>mx?'ruim':'ok'}">${sq}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${mx}</span></td>
+          <td style="text-align:center" title="${esc(c.nome)}: ${sq} dia(s) seguidos sem folga, no máximo ${mx}.${vemSeq?` A contagem não começa no dia 1 — ele emenda ${vemSeq} dia(s) já trabalhado(s) no fim de ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:''}">
+            <b class="${sq>mx?'ruim':'ok'}">${sq}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${mx}</span>
+            ${vemSeq?`<br><span style="font-size:8px;color:var(--fraco)">vem ${esc(rotMesDe(mesAnterior(mesAtivo)).split(' ')[0].slice(0,3).toLowerCase())} +${vemSeq}</span>`:''}</td>
           <td style="text-align:center" title="${esc(c.nome)}: ${ds} domingo(s) trabalhado(s) EM SEQUÊNCIA, no máximo ${lim}.${vem?` A contagem não começa no dia 1 — vem de ${vem} domingo(s) seguido(s) em ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:' A sequência começa dentro deste mês.'} Folga dominical exigida a cada ${cicloDom(c)} semanas.">
             <b class="${ds>lim?'ruim':'ok'}">${ds}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${lim}</span>
             ${vem?`<br><span style="font-size:8px;color:var(--fraco)">vem ${esc(rotMesDe(mesAnterior(mesAtivo)).split(' ')[0].slice(0,3).toLowerCase())} +${vem}</span>`:''}</td></tr>`;
