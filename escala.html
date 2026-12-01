@@ -1044,6 +1044,46 @@ const trabalha=(c,d)=>{const v=getE(c,d);return v!=='F'&&v!=='FER'&&!ehAfast(v)&
 function horasMes(c){let t=0;for(let d=1;d<=nDias();d++)if(trabalha(c,d))t+=turnoDe(getE(c,d))?.horas||0;return h1(t);}
 function horasSem(c,s){let t=0;s.forEach(d=>{if(d&&trabalha(c,d))t+=turnoDe(getE(c,d))?.horas||0;});return h1(t);}
 function folgasSem(c,s){let n=0;s.forEach(d=>{if(d&&getE(c,d)==='F')n++;});return n;}
+
+/* ---------- a semana inteira, atravessando a virada do mês ----------
+   A semana da lei não para no dia 31. Dentro do app eu trabalhava com
+   pedaços: a primeira e a última semana do mês vinham truncadas. O efeito
+   aparecia no cartão da pessoa — "25,2h de 42h" numa semana que, inteira,
+   tem as horas certas, e segunda a quinta marcadas como "—" quando na
+   verdade eram 28 a 31 de dezembro, dias em que ela folgou ou trabalhou.
+   Aqui eu devolvo os sete dias de verdade, cada um com o mês a que pertence. */
+function semanaCompleta(sem,ym){
+  ym=ym||mesAtivo;
+  const i0=sem.findIndex(Boolean); if(i0<0)return [];
+  const [a,m]=ym.split('-').map(Number);
+  const base=new Date(a,m-1,sem[i0]); base.setDate(base.getDate()-i0);
+  const out=[];
+  for(let k=0;k<7;k++){
+    const dt=new Date(base.getFullYear(),base.getMonth(),base.getDate()+k);
+    const mes=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');
+    out.push({ym:mes,d:dt.getDate(),fora:mes!==ym});
+  }
+  return out;
+}
+function valorEm(cid,p){return p.fora?getEm(p.ym,cid,p.d):getE(cid,p.d);}
+function trabalhaEm(cid,p){
+  const v=valorEm(cid,p);
+  if(v==='F'||v==='FER'||ehAfast(v))return false;
+  /* falta lançada também não é hora trabalhada — igual ao `trabalha` do mês.
+     Só sei consultar faltas do mês ativo; nos dias do mês vizinho conto o
+     turno como trabalhado, que é o que a escala publicada diz. */
+  return p.fora?true:!faltou(cid,p.d);
+}
+function horasSemCompleta(c,sem,ym){
+  let t=0;
+  semanaCompleta(sem,ym).forEach(p=>{ if(trabalhaEm(c,p))t+=turnoDe(valorEm(c,p))?.horas||0; });
+  return h1(t);
+}
+function folgasSemCompleta(c,sem,ym){
+  let n=0;
+  semanaCompleta(sem,ym).forEach(p=>{ if(valorEm(c,p)==='F')n++; });
+  return n;
+}
 /* o ciclo legal é "folga em domingo ao menos uma vez a cada N semanas";
    trabalhar N-1 domingos seguidos ainda cumpre, o N-ésimo não */
 const cicloDom=c=>Math.max(1,(c.sexo==='F'?(D.cfg.semDomF||2):(D.cfg.semDom||4)));
@@ -1863,13 +1903,24 @@ function analisar(){
   EQ().filter(noRodizio).forEach(c=>{
     const jor=c.jornada||D.cfg.jornada;
     sems.forEach(sem=>{
-      if(sem.filter(Boolean).length<7)return;
       const ds=sem.filter(Boolean);
-      if(ds.some(d=>afastadoNoDia(c.id,d)))return;   /* semana parcial por afastamento */
-      const hs=horasSem(c.id,sem), fg=folgasSem(c.id,sem);
+      if(!ds.length)return;
+      /* Antes eu pulava a primeira e a última semana do mês por estarem
+         "incompletas". Elas não são incompletas: são semanas inteiras com
+         parte dos dias no mês vizinho — e justamente onde o descanso semanal
+         costuma escapar, porque ninguém olha os dois meses ao mesmo tempo. */
+      const dias=semanaCompleta(sem);
+      if(!dias.length)return;
+      if(dias.some(p=>!p.fora&&afastadoNoDia(c.id,p.d)))return;   /* semana parcial por afastamento */
+      const hs=horasSemCompleta(c.id,sem), fg=folgasSemCompleta(c.id,sem);
+      const virada=dias.some(p=>p.fora);
+      const rot=virada?`${dias[0].d}/${dias[0].ym.slice(5)}–${dias[6].d}/${dias[6].ym.slice(5)}`
+                      :`${ds[0]}–${ds[ds.length-1]}`;
       if(fg<D.cfg.folgasMin)
-        S.push({nivel:'c',titulo:`${c.nome} com ${fg} folga(s) na semana ${ds[0]}–${ds[ds.length-1]}`,
-          detalhe:`O mínimo configurado é ${D.cfg.folgasMin} folgas por semana.`,seguro:false});
+        S.push({nivel:'c',titulo:`${c.nome} com ${fg} folga(s) na semana ${rot}`,
+          detalhe:`O mínimo configurado é ${D.cfg.folgasMin} folgas por semana.`
+            +(virada?` Essa semana atravessa a virada do mês: a conta inclui os dias de ${rotMesDe(dias.find(p=>p.fora).ym)}, porque a semana da jornada não começa no dia 1.`:''),
+          seguro:false});
       else if(hs>jor+0.05) extra+=hs-jor;
       else if(hs<jor-0.05&&hs>0) ocio+=jor-hs;
     });
@@ -2682,37 +2733,51 @@ function renderCartoes(){
   const el=document.getElementById('cartoes');if(!el)return;
   if(!EQ().length){el.innerHTML='<div class="vazio"><p>Sem equipe.</p></div>';return;}
   const sem=semanas()[iSem()]||Array(7).fill(null), ds=sem.filter(Boolean);
-  el.innerHTML=`<div class="nota">Semana <b>${ds[0]}–${ds[ds.length-1]} de ${rotMes()}</b>.</div>`
+  const dias=semanaCompleta(sem);
+  const fora=dias.filter(p=>p.fora);
+  const rotulo=dias.length
+    ? `Semana de <b>${dias[0].d}/${dias[0].ym.slice(5)} a ${dias[6].d}/${dias[6].ym.slice(5)}</b>`
+    : `Semana <b>${ds[0]}–${ds[ds.length-1]} de ${rotMes()}</b>`;
+  el.innerHTML=`<div class="nota">${rotulo}.`
+    +(fora.length?` ${fora.length} dia(s) dessa semana caem em ${esc(rotMesDe(fora[0].ym))} — estão aqui com a data em cinza, porque a semana da jornada não começa no dia 1.`:'')
+    +`</div>`
   +setoresVis().map(st=>{
     const time=timeDe(st.id);if(!time.length)return'';
     return `<div style="margin-bottom:16px"><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul);margin-bottom:9px"><span class="ponto" style="background:${st.cor}"></span> ${esc(st.nome)}</h3>
     <div class="grade g2">${time.map(c=>{
-      const hs=horasSem(c.id,sem), jor=c.jornada||D.cfg.jornada, pc=Math.min(100,hs/jor*100);
-      return `<div class="pes"><h4>${esc(c.nome)}</h4><div class="fn">${esc(c.cargo)||'—'} · ${hs}h de ${jor}h</div>
-      <div class="mini7">${DC.map((dd,i)=>{
-        const d=sem[i];if(!d)return `<div class="f"><b>${dd}</b>—</div>`;
-        const v=getE(c.id,d),t=turnoDe(v);
+      const hs=horasSemCompleta(c.id,sem), jor=c.jornada||D.cfg.jornada, pc=Math.min(100,hs/jor*100);
+      const fg=folgasSemCompleta(c.id,sem), fmin=D.cfg.folgasMin||2;
+      return `<div class="pes"><h4>${esc(c.nome)}</h4><div class="fn">${esc(c.cargo)||'—'} · ${hs}h de ${jor}h · <span style="color:${fg<fmin?'var(--vermelho)':'var(--fraco)'}">${fg} folga(s)</span></div>
+      <div class="mini7">${dias.map((p,i)=>{
+        const v=valorEm(c.id,p),t=turnoDe(v);
         const tx=ehAfast(v)?esc(TIPOS_AF[v.slice(3)]?.cod||'AF')
           :(v==='F'?'Folga':(v==='FER'?'Férias':esc(t?.inicio||'')+'<br>'+esc(t?.fim||'')));
-        return `<div class="${(v==='F'||v==='FER')?'f':''}"><b>${dd} ${d}</b>${tx}</div>`;}).join('')}</div>
+        const rot=p.fora?`${DC[i]} ${p.d}/${p.ym.slice(5)}`:`${DC[i]} ${p.d}`;
+        return `<div class="${(v==='F'||v==='FER')?'f':''}"${p.fora?' style="opacity:.62" title="Dia de '+esc(rotMesDe(p.ym))+', mostrado porque faz parte desta semana"':''}><b>${rot}</b>${tx}</div>`;}).join('')}</div>
       <div class="barrinha"><div style="width:${pc}%;background:${hs>jor?'var(--vermelho)':(hs<jor-0.05?'var(--amarelo)':'var(--verde)')}"></div></div></div>`;
     }).join('')}</div></div>`;}).join('');
 }
 function copiarWhats(){
-  const sem=semanas()[iSem()]||[], ds=sem.filter(Boolean);
-  let t=`*ESCALA ${ds[0]}–${ds[ds.length-1]} DE ${rotMes().toUpperCase()} — a bela Sintra*\n\n`;
+  const sem=semanas()[iSem()]||[];
+  /* a mensagem que vai para a equipe também precisa da semana inteira: mandar
+     "sex, sáb, dom" quando a semana começou na segunda deixa a pessoa sem
+     saber se folga na segunda */
+  const dias=semanaCompleta(sem);
+  if(!dias.length)return alert('Escolha uma semana na grade.');
+  const f=p=>`${p.d}/${p.ym.slice(5)}`;
+  let t=`*ESCALA ${f(dias[0])} a ${f(dias[6])} — a bela Sintra*\n\n`;
   D.setores.forEach(st=>{
     const time=EQ().filter(c=>c.setorId===st.id);if(!time.length)return;
     t+=`*${st.nome.toUpperCase()}*\n`;
     time.forEach(c=>{
-      t+=`• ${c.nome}\n  `+DC.map((dd,i)=>{const d=sem[i];if(!d)return null;
-        const v=getE(c.id,d);
-        if(ehAfast(v))return `${dd} ${d}: ${TIPOS_AF[v.slice(3)]?.nome||'afastado'}`;
-        if(v==='F')return `${dd} ${d}: folga`;
-        if(v==='FER')return `${dd} ${d}: férias`;
-        const t=turnoDe(v);
-        return t?`${dd} ${d}: ${t.inicio}-${t.fim}`:`${dd} ${d}: —`;
-      }).filter(Boolean).join(' | ')+'\n';
+      t+=`• ${c.nome}\n  `+dias.map((p,i)=>{const dd=DC[i];
+        const v=valorEm(c.id,p);
+        if(ehAfast(v))return `${dd} ${p.d}: ${TIPOS_AF[v.slice(3)]?.nome||'afastado'}`;
+        if(v==='F')return `${dd} ${p.d}: folga`;
+        if(v==='FER')return `${dd} ${p.d}: férias`;
+        const tu=turnoDe(v);
+        return tu?`${dd} ${p.d}: ${tu.inicio}-${tu.fim}`:`${dd} ${p.d}: —`;
+      }).join(' | ')+'\n';
     });
     t+='\n';
   });
@@ -3477,8 +3542,9 @@ function renderConformidade(){
   const inter=D.colaboradores.filter(c=>falhasInterjornada(c.id).length).length;
   const seqR=conta(c=>maiorSeq(c.id)>(D.cfg.maxConsec||5));
   const domR=conta(c=>noRodizio(c)&&domSeg(c.id)>limDom(c));
-  const folR=conta(c=>semanas().some(sem=>sem.filter(Boolean).length===7
-    &&!sem.filter(Boolean).some(d=>afastadoNoDia(c.id,d))&&folgasSem(c.id,sem)<D.cfg.folgasMin));
+  const folR=conta(c=>semanas().some(sem=>sem.filter(Boolean).length
+    &&!semanaCompleta(sem).some(p=>!p.fora&&afastadoNoDia(c.id,p.d))
+    &&folgasSemCompleta(c.id,sem)<D.cfg.folgasMin));
   const intraR=D.turnos.filter(t=>presenca(t)>6&&(+t.intervalo||0)<1-0.01).length;
   const diaR=D.turnos.filter(t=>t.horas>8.01).length;
   const semanaR=conta(c=>semanas().some(sem=>sem.filter(Boolean).length===7&&horasSem(c.id,sem)>(c.jornada||D.cfg.jornada)+0.05));
