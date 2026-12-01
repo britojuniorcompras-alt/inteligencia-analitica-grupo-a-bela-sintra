@@ -117,13 +117,28 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
 /* grade do mês */
 .cel{padding:2px 1px!important;text-align:center}
 .cel button{width:31px;height:29px;border:1px solid transparent;border-radius:7px;
-  background:var(--azul-suave);color:var(--azul);font:700 11px inherit;cursor:pointer;padding:0;
+  background:var(--azul-suave);color:var(--azul);cursor:pointer;padding:0;
+  /* era `font:700 11px inherit`, que o navegador descartava inteiro: no atalho
+     `font` a família não aceita `inherit`, então nem o peso nem o tamanho
+     valiam e a célula herdava a letra do corpo. Agora vai separado. */
+  font-family:inherit;font-weight:700;font-size:13px;
   letter-spacing:.3px;transition:transform .08s,box-shadow .12s}
 .cel button:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.14);outline:none}
 .cel button:active{transform:none}
 tbody tr:hover td{background:var(--zebra)}
 .cel button.f{background:var(--folga);color:var(--folga-tx)}
 .cel button.fer{background:var(--ferias);color:var(--ferias-tx)}
+/* Tamanho da grade. O mês de 31 dias cabe inteiro no compacto; nos outros
+   dois a tela ganha legibilidade e perde largura — por isso é escolha, e não
+   um valor que eu fixo por você. */
+#grade.g-m .cel button{width:38px;height:35px;font-size:15px;border-radius:8px}
+#grade.g-g .cel button{width:46px;height:42px;font-size:18px;border-radius:9px}
+#grade.g-m th{font-size:11px}
+#grade.g-g th{font-size:12px;padding-top:7px;padding-bottom:7px}
+#grade.g-m td:first-child b,#grade.g-g td:first-child b{font-size:13px}
+/* no modo forte a folga também para de sumir: ganha contorno */
+#grade.cor-forte .cel button.f{border-color:#c9d2d8;background:var(--folga)}
+#grade.cor-forte .cel button{border-width:1px;font-weight:800}
 .cel button.falta{background:#fbedec;color:var(--vermelho);border-color:#e8bcbc}
 .cel button.man{box-shadow:inset 0 -3px 0 var(--terracota)}
 .cel button:hover{outline:2px solid var(--azul-claro)}
@@ -143,8 +158,9 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
 /* pincel */
 @keyframes piscar{0%{box-shadow:0 0 0 0 rgba(193,102,63,.55)}100%{box-shadow:0 0 0 14px rgba(193,102,63,0)}}
 .destaque{animation:piscar 1s ease-out 2;border-color:var(--terracota)!important}
-#pincel{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:var(--azul-suave);border-radius:10px;margin-bottom:12px}
-#pincel b{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--azul);margin-right:4px}
+#pincel,#visual{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:var(--azul-suave);border-radius:10px;margin-bottom:12px}
+#visual{padding:8px 12px;background:transparent;border:1px solid var(--linha)}
+#pincel b,#visual b{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--azul);margin-right:4px}
 .pb{min-width:40px;height:30px;border:1px solid var(--borda);border-radius:6px;background:var(--branco);font:700 11px inherit;cursor:pointer;padding:0 8px}
 .pb.sel{outline:2px solid var(--azul);outline-offset:1px}
 /* sugestões */
@@ -199,6 +215,12 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
   th[style*=sticky],td[style*=sticky]{position:static!important}
   .cel{padding:0!important}
   .cel button{width:100%;min-height:12px;border:none;border-radius:0;font-size:7px;padding:1px 0;display:block}
+  /* o tamanho escolhido na tela não vale no papel: lá a largura é a da folha.
+     Preciso do !important porque o seletor da tela começa com #grade e ganharia. */
+  #grade.g-m .cel button,#grade.g-g .cel button{
+    width:100%!important;height:auto!important;min-height:12px!important;font-size:7px!important;border-radius:0!important}
+  #grade.g-m th,#grade.g-g th{font-size:7px!important;padding:2px 1px!important}
+  #grade.g-m td:first-child b,#grade.g-g td:first-child b{font-size:7px!important}
   .cel button.man{border-bottom:2px solid #c1663f!important}
   td.ativa,th.ativa,td.hoje-col,th.hoje-col{background-color:transparent!important;border-bottom-width:1px!important}
   #box-cob{display:none!important}
@@ -317,6 +339,7 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
     </div>
   </div>
   <div id="pincel"></div>
+  <div id="visual"></div>
   <div id="esc-avisos"></div>
   <div class="card" id="box-leg"><details><summary style="cursor:pointer;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul)">Legenda e regras</summary><div id="legenda" style="margin-top:10px"></div></details></div>
   <div class="card" id="box-grade"><div class="rolar"><div id="grade"></div></div></div>
@@ -549,7 +572,8 @@ function aplicarTema(id,recolorir){
 
 const PADRAO={
   cfg:{jornada:42,folgasMin:2,custoHora:16,maxConsec:5,maxFerias:1,feriadoComoDomingo:true,tema:'sintra',
-       semDom:4, semDomF:2, tetoExperiencia:90, janelaPrazos:90},
+       semDom:4, semDomF:2, tetoExperiencia:90, janelaPrazos:90,
+       gradeTam:'compacto', gradeCor:'suave'},
   setores:[
     {id:'s1',nome:'Salão',cor:'#1b4965',funcoes:['Maître','Chefe de fila','Garçom','Commis','Hostess']},
     {id:'s2',nome:'Cozinha',cor:'#c1663f',funcoes:['Chef','Sous-chef','Cozinheiro','Chapeiro','Saladeiro','Auxiliar de cozinha']},
@@ -2468,10 +2492,19 @@ function rotCel(v){
   if(ehAfast(v))return TIPOS_AF[v.slice(3)]?.cod||'AF';
   if(v==='F')return'F';if(v==='FER')return'FÉ';
   const t=turnoDe(v);return t?(t.cod||t.nome.charAt(0).toUpperCase()):'?';}
+/* No modo forte a célula recebe a cor do turno cheia, com a letra branca:
+   de longe a pessoa lê o bloco de cor, não a letrinha. No modo suave fica o
+   tom claro de sempre, que cansa menos quem fica horas montando a escala. */
+const coresFortes=()=>D.cfg.gradeCor==='forte';
 function estCel(v){
-  if(ehAfast(v)){const a=TIPOS_AF[v.slice(3)];return a?`background:${a.cor}26;color:${a.cor};border-color:${a.cor}55`:'';}
+  const forte=coresFortes();
+  if(ehAfast(v)){const a=TIPOS_AF[v.slice(3)];if(!a)return'';
+    return forte?`background:${a.cor};color:#fff;border-color:${a.cor}`
+                :`background:${a.cor}26;color:${a.cor};border-color:${a.cor}55`;}
   if(v==='F'||v==='FER')return'';
-  const t=turnoDe(v);return t&&t.cor?`background:${t.cor}22;color:${t.cor};border-color:${t.cor}55`:'';}
+  const t=turnoDe(v);if(!t||!t.cor)return'';
+  return forte?`background:${t.cor};color:#fff;border-color:${t.cor}`
+              :`background:${t.cor}22;color:${t.cor};border-color:${t.cor}55`;}
 function clicarCel(c,d){
   const af=afastadoNoDia(c,d);
   if(af)return alert(`${colabDe(c)?.nome} está em ${TIPOS_AF[af.tipo].nome} de ${brData(af.ini)} a ${brData(af.fim)}.\n\nPara mudar, edite o período na aba Equipe.`);
@@ -2494,6 +2527,35 @@ function renderPincel(){
     +b('FER','FÉ · Férias','background:var(--ferias);color:var(--ferias-tx)')
     +b('LIMPAR','Soltar do manual')
     +'<span style="font-size:11px;color:var(--fraco);margin-left:4px">Escolha um estado e clique nas células. "Soltar do manual" devolve a célula ao gerador.</span>';
+  renderVisual();
+}
+/* Tamanho e cor da grade. Fica ao lado do pincel porque é a mesma coisa:
+   ajuste de quem está com a mão na escala. */
+function setGradeTam(v){D.cfg.gradeTam=v;salvar();renderTudo();}
+function setGradeCor(v){D.cfg.gradeCor=v;salvar();renderTudo();}
+function renderVisual(){
+  const el=document.getElementById('visual');if(!el)return;
+  const tam=D.cfg.gradeTam||'compacto', cor=D.cfg.gradeCor||'suave';
+  const bt=(v,txt,dica)=>`<button class="pb ${tam===v?'sel':''}" title="${dica}" onclick="setGradeTam('${v}')">${txt}</button>`;
+  const bc=(v,txt,dica)=>`<button class="pb ${cor===v?'sel':''}" title="${dica}" onclick="setGradeCor('${v}')">${txt}</button>`;
+  el.innerHTML='<b>Ver</b>'
+    +bt('compacto','Compacto','Células menores — é o único tamanho em que o mês de 31 dias cabe inteiro na tela.')
+    +bt('medio','Médio','Células maiores. Em mês cheio pode pedir barra de rolagem; filtrando por setor fica confortável.')
+    +bt('grande','Grande','Letra bem maior, para ler de longe. Em mês cheio precisa rolar de lado.')
+    +'<span style="width:14px"></span>'
+    +bc('suave','Cor suave','Tons claros, cansam menos em horas de trabalho na tela.')
+    +bc('forte','Cor forte','Cada turno com sua cor cheia e letra branca — dá para ler o padrão de longe.')
+    +'<span id="visual-aviso" style="font-size:11px;color:var(--fraco);margin-left:4px"></span>';
+  /* se a escolha fizer a grade estourar, digo na hora, sem esperar ele
+     descobrir pela barra de rolagem */
+  setTimeout(()=>{
+    const g=document.getElementById('grade'), av=document.getElementById('visual-aviso');
+    if(!g||!av)return;
+    const t=g.querySelector('table'), r=g.closest('.rolar');
+    if(!t||!r)return;
+    av.textContent = t.scrollWidth>r.clientWidth+2
+      ? 'Neste tamanho o mês não cabe na largura da tela — filtre por setor ou role de lado.' : '';
+  },60);
 }
 function renderLegenda(){
   const el=document.getElementById('legenda');if(!el)return;
@@ -2579,6 +2641,8 @@ function renderGrade(){
             ${vem?`<br><span style="font-size:8px;color:var(--fraco)">vem ${esc(rotMesDe(mesAnterior(mesAtivo)).split(' ')[0].slice(0,3).toLowerCase())} +${vem}</span>`:''}</td></tr>`;
     });
   });
+  el.className=(D.cfg.gradeTam==='grande'?'g-g':D.cfg.gradeTam==='medio'?'g-m':'')
+              +(coresFortes()?' cor-forte':'');
   el.innerHTML=h+'</tbody></table><p style="margin-top:8px;font-size:11px;color:var(--fraco)">Passe o mouse sobre qualquer célula para ver o dia e o horário por extenso.</p>';
 
   const ss=document.getElementById('sel-sem');
