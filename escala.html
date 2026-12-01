@@ -2247,13 +2247,23 @@ function opcoesEscopo(){
     +'<optgroup label="Uma pessoa">'+D.setores.map(s=>EQ().filter(c=>c.setorId===s.id)
       .map(c=>`<option value="pessoa:${c.id}">${esc(c.nome)} · ${esc(s.nome)}</option>`).join('')).join('')+'</optgroup>';
 }
+/* Qual escopo o painel deve abrir marcado. Se a tela está filtrada num setor,
+   é nele que a pessoa está trabalhando — abrir em "Todos os setores" fez o
+   estrago de 01/12: o Almoxarifado foi preenchido a partir de novembro e, no
+   mesmo clique, o Salão recebeu o novembro vazio e sumiu. */
+function escopoSugerido(){
+  const sv=setorNaTela();
+  return sv?('setor:'+sv):'todos';
+}
 function abrirCopia(){
   const el=document.getElementById('painel-copia');
   if(!EQ().length)return alert('Cadastre a equipe primeiro.');
   if(el.style.display===''){el.style.display='none';return;}
+  ESCOPO=escopoSugerido();   /* abre no setor que ele está vendo */
   renderCopia();mostrarPainel(el);
 }
-const escopoAtual=()=>alvosDoEscopo(document.getElementById('cp-escopo')?.value||'todos');
+let ESCOPO='todos';   /* escolha viva do painel de cópia */
+const escopoAtual=()=>alvosDoEscopo(document.getElementById('cp-escopo')?.value||ESCOPO);
 const travarAtual=()=>document.getElementById('cp-travar')?.checked!==false;
 
 function renderCopia(){
@@ -2272,8 +2282,20 @@ function renderCopia(){
       <button class="btn vd" onclick="${onclick}">${botao}</button></div>`;
 
   el.innerHTML = `
-  <div style="margin-bottom:6px;max-width:320px">
-    <label>Aplicar em</label><select id="cp-escopo">${opcoesEscopo()}</select></div>
+  <div style="margin-bottom:6px;max-width:420px">
+    <label>Aplicar em</label><select id="cp-escopo" onchange="ESCOPO=this.value;renderCopia()">${
+      opcoesEscopo().split('<option value="').map((p,i)=>i?('<option value="'+(p.startsWith(ESCOPO+'"')?p.replace('"','" selected'):p)):p).join('')
+    }</select>
+    <div style="font-size:11px;color:var(--fraco);margin-top:5px">
+      ${(()=>{
+        /* leio de ESCOPO, não do <select>: o select ainda está com o valor
+           anterior enquanto este HTML é montado, e a conta saía trocada */
+        const a=alvosDoEscopo(ESCOPO), sv=setorNaTela();
+        return `Vai mexer em <b>${a.length} pessoa(s)</b>.`
+          +(sv&&ESCOPO==='todos'
+            ? ' <span style="color:var(--terracota)">A tela está filtrada num setor, mas aqui está “Todos os setores” — vai alcançar gente que você não está vendo.</span>'
+            : '');})()}
+    </div></div>
 
   ${linha(`<b>Levar esta escala para ${esc(rotMesDe(mesSeguinte(mesAtivo)))}</b>
       <div style="font-size:12px;color:var(--fraco)">Copia ${esc(rotMes())} inteiro para o mês seguinte, encaixando por dia da semana, e já abre o mês novo para você conferir.</div>`,
@@ -2322,7 +2344,35 @@ function renderCopia(){
     <button class="btn sec" onclick="document.getElementById('painel-copia').style.display='none'">Fechar</button></div>`;
 }
 
+/* Quem perde trabalho nesta cópia: pessoas cujo destino tem turno lançado e
+   cuja origem é só folga. Foi exatamente isso que apagou o Salão em 01/12 —
+   novembro estava vazio para eles e foi carregado por cima de janeiro. */
+function perdasDaCopia(pares,alvos){
+  const fora=[];
+  alvos.forEach(c=>{
+    let apaga=0;
+    pares.forEach(([de,para])=>{
+      if(de===para)return;
+      const o=getE(c.id,de), d=getE(c.id,para);
+      const oVazio=(o==='F'||o==='FER'||ehAfast(o));
+      const dCheio=!(d==='F'||d==='FER'||ehAfast(d));
+      if(oVazio&&dCheio)apaga++;
+    });
+    if(apaga)fora.push({nome:c.nome,dias:apaga});
+  });
+  return fora;
+}
 function aplicarCopia(pares,alvos,travar,msg){
+  const perdas=perdasDaCopia(pares,alvos);
+  if(perdas.length){
+    const total=perdas.reduce((a,x)=>a+x.dias,0);
+    const lista=perdas.slice(0,6).map(x=>`• ${x.nome}: ${x.dias} dia(s)`).join('\n');
+    if(!confirm(
+      `ATENÇÃO: esta cópia vai APAGAR turno já lançado.\n\n`
+      +`${perdas.length} pessoa(s) perderiam ${total} dia(s) de trabalho, porque na origem esses dias estão em folga:\n\n`
+      +lista+(perdas.length>6?`\n• e mais ${perdas.length-6} pessoa(s)`:'')
+      +`\n\nSe você queria mexer só num setor, feche isto e troque o "Aplicar em" no topo do painel.\n\nApagar mesmo assim?`))return;
+  }
   let n=0,pulados=0;
   logar(`Cópia ${msg||''} em ${rotMes()} (${alvos.length} pessoa(s))`);
   alvos.forEach(c=>pares.forEach(([de,para])=>{
@@ -2421,6 +2471,33 @@ function acaoProximoMes(){
   if(!confirm(`Levar a escala de ${rotMes()} para ${rotMesDe(prox)}, em ${alvos.length} pessoa(s)?`
     +(temAlgo?`\n\n${rotMesDe(prox)} já tem escala montada e será substituída.`:'')))return;
   const sO=semanasFonte(origem), sD=semanasDe(prox);
+  /* Quem sai perdendo: tem turno no mês de destino e só folga na origem.
+     Era o caso do Salão em 01/12 — novembro vazio foi levado por cima de
+     dezembro e de janeiro, num clique feito para preencher o Almoxarifado.
+     O aviso genérico "já tem escala e será substituída" não dizia que a
+     substituição apagaria tudo de um setor inteiro. */
+  {
+    const perdas=[];
+    alvos.forEach(c=>{
+      let apaga=0;
+      sD.forEach((sd,i)=>{const so=sO[i%sO.length];
+        for(let k=0;k<7;k++){
+          if(!sd[k]||!so[k])continue;
+          const o=getEm(origem,c.id,so[k]), dst=getEm(prox,c.id,sd[k]);
+          if((o==='F'||o==='FER'||ehAfast(o))&&!(dst==='F'||dst==='FER'||ehAfast(dst)))apaga++;
+        }});
+      if(apaga)perdas.push({nome:c.nome,dias:apaga});
+    });
+    if(perdas.length){
+      const total=perdas.reduce((a,x)=>a+x.dias,0);
+      if(!confirm(
+        `ATENÇÃO: isto vai APAGAR turno já lançado em ${rotMesDe(prox)}.\n\n`
+        +`${perdas.length} pessoa(s) perderiam ${total} dia(s) de trabalho, porque em ${rotMes()} esses dias estão em folga:\n\n`
+        +perdas.slice(0,6).map(x=>`• ${x.nome}: ${x.dias} dia(s)`).join('\n')
+        +(perdas.length>6?`\n• e mais ${perdas.length-6} pessoa(s)`:'')
+        +`\n\nSe você queria levar só um setor, cancele e troque o "Aplicar em" no topo do painel.\n\nApagar mesmo assim?`))return;
+    }
+  }
   let n=0;
   sD.forEach((sd,i)=>{
     const so=sO[i%sO.length];
