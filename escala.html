@@ -136,6 +136,17 @@ tbody tr:hover td{background:var(--zebra)}
 #grade.g-m th{font-size:11px}
 #grade.g-g th{font-size:12px;padding-top:7px;padding-bottom:7px}
 #grade.g-m td:first-child b,#grade.g-g td:first-child b{font-size:13px}
+/* Quem está fora da cobertura: gente alocada em outra casa, que aparece na
+   grade para ser chamada em folga mas não entra na conta de quantas pessoas o
+   turno tem. Antes isso era uma frase miúda ao lado do cargo, fácil de passar
+   batido justamente na hora de contar gente. Agora a linha inteira fica
+   tingida e o nome ganha uma tarja — e a tarja é borda, não fundo, porque
+   fundo o navegador costuma não imprimir. */
+#grade tr.fora-cob td{background:#fdf3ee}
+#grade tr.fora-cob td:first-child{background:#fdf3ee!important;box-shadow:inset 4px 0 0 var(--terracota)}
+.tag-cob{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.3px;
+  text-transform:uppercase;color:var(--terracota);border:1px solid var(--terracota);
+  border-radius:4px;padding:0 4px;margin-left:5px;vertical-align:1px}
 /* no modo forte a folga também para de sumir: ganha contorno */
 #grade.cor-forte .cel button.f{border-color:#c9d2d8;background:var(--folga)}
 #grade.cor-forte .cel button{border-width:1px;font-weight:800}
@@ -234,6 +245,13 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
   body.imp-pe .grade.g2{grid-template-columns:repeat(2,1fr)!important}
 
   /* Celular: uma pessoa por bloco, letra grande, leitura no telefone */
+  /* Tamanho da letra no papel. Uso zoom em vez de mexer em cada font-size
+     porque ele reflui a página inteira — tabela, cabeçalho e cartões juntos —
+     e o navegador recalcula a quebra de página sozinho. Com transform:scale a
+     paginação quebraria e o conteúdo sairia cortado. */
+  body.impz-85{zoom:.85}
+  body.impz-115{zoom:1.15}
+  body.impz-130{zoom:1.3}
   body.imp-celular #box-grade,body.imp-celular #box-leg,body.imp-celular #box-cob{display:none!important}
   body.imp-celular{font-size:12px}
   body.imp-celular .grade.g2{grid-template-columns:1fr!important;gap:9px!important}
@@ -324,6 +342,12 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
         <option value="ambos">Grade do mês + cartões da semana</option>
       </select></div>
       <div><label>De quem</label><select id="imp-quem"></select></div>
+      <div><label>Tamanho da letra</label><select id="imp-fonte">
+        <option value="85">Menor — cabe mais gente por folha</option>
+        <option value="100" selected>Normal</option>
+        <option value="115">Maior</option>
+        <option value="130">Bem maior — para ler de longe, no mural</option>
+      </select></div>
       <div><label>Formato do papel</label><select id="imp-papel">
         <option value="A4 landscape">A4 deitado — grade do mês inteiro</option>
         <option value="A4 portrait">A4 em pé — bom para um setor ou pessoa</option>
@@ -573,7 +597,7 @@ function aplicarTema(id,recolorir){
 const PADRAO={
   cfg:{jornada:42,folgasMin:2,custoHora:16,maxConsec:5,maxFerias:1,feriadoComoDomingo:true,tema:'sintra',
        semDom:4, semDomF:2, tetoExperiencia:90, janelaPrazos:90,
-       gradeTam:'compacto', gradeCor:'suave'},
+       gradeTam:'compacto', gradeCor:'suave', gradeOrdem:'cadastro'},
   setores:[
     {id:'s1',nome:'Salão',cor:'#1b4965',funcoes:['Maître','Chefe de fila','Garçom','Commis','Hostess']},
     {id:'s2',nome:'Cozinha',cor:'#c1663f',funcoes:['Chef','Sous-chef','Cozinheiro','Chapeiro','Saladeiro','Auxiliar de cozinha']},
@@ -2583,9 +2607,47 @@ function setoresVis(){
   const c=colabDe(FILTRO.id);
   return D.setores.filter(s=>c&&s.id===c.setorId);
 }
+/* Ordens de exibição. Só mexem no que a tela mostra — o gerador e as contas
+   não passam por aqui, então mudar a ordem nunca muda a escala. */
+const ORDENS={
+  cadastro:  {nome:'Como cadastrei',  dica:'A ordem em que as pessoas entraram no sistema.'},
+  nome:      {nome:'Nome (A–Z)',      dica:'Alfabética, para achar alguém depressa.'},
+  funcao:    {nome:'Função',          dica:'Agrupa maitres, garçons, cozinheiros — boa para ver a hierarquia do turno.'},
+  antiguidade:{nome:'Mais antigo',    dica:'Por data de admissão, do mais antigo para o mais novo.'},
+  horas:     {nome:'Mais horas',      dica:'Quem está carregando mais horas no mês aparece primeiro.'},
+  folgas:    {nome:'Menos folgas',    dica:'Quem tem menos folga no mês aparece primeiro.'},
+  problema:  {nome:'Problemas primeiro',dica:'Quem está acima do limite de domingos, de dias seguidos ou abaixo das folgas sobe para o topo.'}
+};
+function folgasNoMes(cid){let n=0;for(let d=1;d<=nDias();d++)if(getE(cid,d)==='F')n++;return n;}
+function pesoProblema(c){
+  let n=0;
+  if(maiorSeq(c.id)>(D.cfg.maxConsec||5))n+=2;
+  if(noRodizio(c)&&domSeg(c.id)>limDom(c))n+=2;
+  /* mesma ressalva da aba de sugestões: semana com férias ou afastamento não
+     conta como semana sem folga, senão quem está de férias sobe para o topo
+     da lista de problemas sem ter problema nenhum */
+  if(semanas().some(s=>s.filter(Boolean).length
+      && !semanaCompleta(s).some(p=>!p.fora&&afastadoNoDia(c.id,p.d))
+      && folgasSemCompleta(c.id,s)<(D.cfg.folgasMin||2)))n+=1;
+  return n;
+}
+function ordenarTime(t){
+  const o=D.cfg.gradeOrdem||'cadastro';
+  if(o==='cadastro')return t;
+  const a=t.slice();
+  const pNome=(x,y)=>String(x.nome||'').localeCompare(String(y.nome||''),'pt-BR');
+  if(o==='nome')a.sort(pNome);
+  else if(o==='funcao')a.sort((x,y)=>String(x.cargo||'~').localeCompare(String(y.cargo||'~'),'pt-BR')||pNome(x,y));
+  else if(o==='antiguidade')a.sort((x,y)=>String(x.admissao||'9999').localeCompare(String(y.admissao||'9999'))||pNome(x,y));
+  else if(o==='horas')a.sort((x,y)=>horasMes(y.id)-horasMes(x.id)||pNome(x,y));
+  else if(o==='folgas')a.sort((x,y)=>folgasNoMes(x.id)-folgasNoMes(y.id)||pNome(x,y));
+  else if(o==='problema')a.sort((x,y)=>pesoProblema(y)-pesoProblema(x)||pNome(x,y));
+  return a;
+}
 function timeDe(sid){
   const t=EQ().filter(c=>c.setorId===sid);
-  return (FILTRO&&FILTRO.tipo==='pessoa')?t.filter(c=>c.id===FILTRO.id):t;
+  const f=(FILTRO&&FILTRO.tipo==='pessoa')?t.filter(c=>c.id===FILTRO.id):t;
+  return ordenarTime(f);
 }
 function mostrarPainel(el){
   el.style.display='';
@@ -2602,6 +2664,12 @@ function abrirImp(){
     +'<optgroup label="Uma pessoa">'+D.setores.map(s=>EQ().filter(c=>c.setorId===s.id)
       .map(c=>`<option value="pessoa:${c.id}">${esc(c.nome)} · ${esc(s.nome)}</option>`).join('')).join('')+'</optgroup>';
   if(el.style.display===''){el.style.display='none';return;}
+  /* reabre com as escolhas da última impressão: quem imprime mural toda
+     semana não quer reescolher letra e papel todas as vezes */
+  const por=(id,v)=>{const s=document.getElementById(id);if(s&&v!=null)s.value=v;};
+  por('imp-fonte',D.cfg.impFonte); por('imp-papel',D.cfg.impPapel); por('imp-modo',D.cfg.impModo);
+  /* e no setor que está na tela, pelo mesmo motivo do painel de cópia */
+  const sv=setorNaTela(); if(sv)por('imp-quem','setor:'+sv);
   mostrarPainel(el);
   setTimeout(()=>{try{document.getElementById('btn-gerar-imp').focus();}catch(e){}},400);
 }
@@ -2616,10 +2684,13 @@ function imprimirAgora(){
   const modo=document.getElementById('imp-modo').value;
   const quem=document.getElementById('imp-quem').value;
   const papel=document.getElementById('imp-papel').value;
+  const fonte=document.getElementById('imp-fonte')?.value||'100';
+  D.cfg.impFonte=fonte; D.cfg.impPapel=papel; D.cfg.impModo=modo; salvar();
   FILTRO = quem==='todos' ? null : {tipo:quem.split(':')[0], id:quem.split(':')[1]};
   paginaPara(papel);
   document.body.className='';
   document.body.classList.add('imp-'+(papel==='celular'?'celular':modo));
+  if(fonte!=='100')document.body.classList.add('impz-'+fonte);
   if(papel==='A4 portrait'||papel==='letter portrait')document.body.classList.add('imp-pe');
   document.getElementById('painel-imp').style.display='none';
   renderTudo();
@@ -2675,6 +2746,7 @@ function renderPincel(){
    ajuste de quem está com a mão na escala. */
 function setGradeTam(v){D.cfg.gradeTam=v;salvar();renderTudo();}
 function setGradeCor(v){D.cfg.gradeCor=v;salvar();renderTudo();}
+function setGradeOrdem(v){D.cfg.gradeOrdem=ORDENS[v]?v:'cadastro';salvar();renderTudo();}
 function renderVisual(){
   const el=document.getElementById('visual');if(!el)return;
   const tam=D.cfg.gradeTam||'compacto', cor=D.cfg.gradeCor||'suave';
@@ -2687,7 +2759,13 @@ function renderVisual(){
     +'<span style="width:14px"></span>'
     +bc('suave','Cor suave','Tons claros, cansam menos em horas de trabalho na tela.')
     +bc('forte','Cor forte','Cada turno com sua cor cheia e letra branca — dá para ler o padrão de longe.')
-    +'<span id="visual-aviso" style="font-size:11px;color:var(--fraco);margin-left:4px"></span>';
+    +'<span style="width:14px"></span>'
+    +`<b>Ordem</b><select onchange="setGradeOrdem(this.value)" style="width:auto;min-width:168px;padding:5px 8px;font-size:12px">`
+      +Object.entries(ORDENS).map(([k,v])=>
+        `<option value="${k}"${(D.cfg.gradeOrdem||'cadastro')===k?' selected':''} title="${esc(v.dica)}">${esc(v.nome)}</option>`).join('')
+    +'</select>'
+    +`<span style="font-size:11px;color:var(--fraco)">${esc(ORDENS[D.cfg.gradeOrdem||'cadastro'].dica)}</span>`
+    +'<span id="visual-aviso" style="font-size:11px;color:var(--fraco);margin-left:4px;flex-basis:100%"></span>';
   /* se a escolha fizer a grade estourar, digo na hora, sem esperar ele
      descobrir pela barra de rolagem */
   setTimeout(()=>{
@@ -2714,8 +2792,11 @@ function renderLegenda(){
     <div><b>Colunas com fundo laranja</b> — a semana ativa, usada na cobertura, nos cartões e no WhatsApp.</div>
     <div><b>Coluna com fundo verde</b> — o dia de hoje.</div>
     <div><b>Colunas Horas e Folgas</b> — totais do mês inteiro, não da semana.</div>
-    <div><b>Seq.</b> — maior sequência de dias seguidos sem folga no mês.</div>
-    <div><b>Dom.</b> — domingos trabalhados em sequência. O repouso precisa cair num domingo ao menos uma vez a cada
+    <div><b>Linha com tarja laranja à esquerda</b> — pessoa <b>fora da cobertura</b>: aparece na grade e pode ser
+      chamada para cobrir folga, mas não conta como gente do turno. ${(()=>{const n=EQ().filter(c=>c.contaCob===false);
+      return n.length?`Hoje são ${n.length}: ${n.map(c=>esc(c.nome.split(' ')[0])).join(', ')}.`:'Hoje não há ninguém nessa condição.';})()}</div>
+    <div><b>Seq.</b> — maior sequência de dias seguidos sem folga, contando a emenda com o fim do mês anterior.</div>
+    <div><b>Dom.</b> — domingos trabalhados em sequência, contando os que vêm do mês anterior. O repouso precisa cair num domingo ao menos uma vez a cada
       ${D.cfg.semDom||4} semanas (${(D.cfg.semDomF||2)} para mulheres), então o limite exibido é esse número menos um.</div>
   </div>`;
 }
@@ -2760,10 +2841,11 @@ function renderGrade(){
       let fg=0;for(let d=1;d<=n;d++)if(getE(c.id,d)==='F')fg++;
       const sq=maiorSeq(c.id), ds=domSeg(c.id), lim=limDom(c), mx=D.cfg.maxConsec||5;
       const vem=domSegEntrada(c.id), vemSeq=seqEntrada(c.id);
-      h+=`<tr><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:4px 8px"
-        title="${esc(c.nome)} · ${esc(c.cargo)||'—'}${c.contaCob===false?' · fora da cobertura':''}">
+      const foraCob=c.contaCob===false;
+      h+=`<tr${foraCob?' class="fora-cob"':''}><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:4px 8px"
+        title="${esc(c.nome)} · ${esc(c.cargo)||'—'}${foraCob?' · FORA DA COBERTURA: aparece na grade para cobrir folga, mas não conta como gente do turno'+(c.alocadoEm?' (alocado em '+esc(c.alocadoEm)+')':''):''}">
         <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${esc(c.nome)}</b>
-        <span style="font-size:10px;color:var(--fraco);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${esc(c.cargo)||'—'}${c.contaCob===false?' · fora da cobertura':''}${c.regime==='fixa'?' · fixa':''}</span></td>`;
+        <span style="font-size:10px;color:var(--fraco);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${esc(c.cargo)||'—'}${c.regime==='fixa'?' · fixa':''}${foraCob?' <span class="tag-cob">fora da cobertura</span>':''}</span></td>`;
       for(let d=1;d<=n;d++){
         const v=getE(c.id,d), fal=faltou(c.id,d), af=ehAfast(v)?TIPOS_AF[v.slice(3)]:null;
         const cls=fal?'falta':(af?'fer':(v==='F'?'f':(v==='FER'?'fer':'')));
