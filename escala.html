@@ -2612,13 +2612,59 @@ function setoresVis(){
 const ORDENS={
   cadastro:  {nome:'Como cadastrei',  dica:'A ordem em que as pessoas entraram no sistema.'},
   nome:      {nome:'Nome (A–Z)',      dica:'Alfabética, para achar alguém depressa.'},
-  funcao:    {nome:'Função',          dica:'Agrupa maitres, garçons, cozinheiros — boa para ver a hierarquia do turno.'},
+  funcao:    {nome:'Hierarquia',      dica:'No salão: gerente, maitre, garçom, cumim, barman, sommelier. Nos outros setores, do mais graduado para o auxiliar.'},
   antiguidade:{nome:'Mais antigo',    dica:'Por data de admissão, do mais antigo para o mais novo.'},
   horas:     {nome:'Mais horas',      dica:'Quem está carregando mais horas no mês aparece primeiro.'},
   folgas:    {nome:'Menos folgas',    dica:'Quem tem menos folga no mês aparece primeiro.'},
   problema:  {nome:'Problemas primeiro',dica:'Quem está acima do limite de domingos, de dias seguidos ou abaixo das folgas sobe para o topo.'}
 };
 function folgasNoMes(cid){let n=0;for(let d=1;d<=nDias();d++)if(getE(cid,d)==='F')n++;return n;}
+
+/* ---------- hierarquia de cargos ----------
+   A ordem do salão é a que ele usa na casa: gerente, maitre, garçom, cumim,
+   barman, sommelier. Não é alfabética nem por salário — é a hierarquia de
+   serviço, então tem de vir escrita, não deduzida. Os outros setores seguem
+   a mesma lógica: o mais graduado primeiro, o auxiliar por último.
+   A ordem desta lista é a ordem de exibição, e o primeiro padrão que casar
+   com o cargo é o que vale — por isso "chefe de cozinha" vem antes de
+   "cozinheiro", senão o chefe cairia junto com os cozinheiros. */
+const HIERARQUIA=[
+  'gerente','maitre','garcom','cumim','barman','sommelier',
+  'chefe de cozinha','cozinheiro','chapeiro','ajudante de cozinha',
+  'padeiro','confeiteiro',
+  'copeiro',
+  'chefe de caixa','caixa',
+  'comprador','almoxarife','almoxarifado',
+  'manobrista','porteiro',
+  'servicos gerais',
+  'departamento pessoal','administrativo','aprendiz'
+];
+const semAcento=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+function postoCargo(cargo){
+  /* garçonete é o mesmo posto que garçom: ficam juntos, em ordem de nome, e
+     não um bloco antes do outro */
+  const c=semAcento(cargo).replace('garconete','garcom');
+  for(let i=0;i<HIERARQUIA.length;i++) if(c.includes(HIERARQUIA[i]))return i;
+  return HIERARQUIA.length;   /* cargo que eu não conheço vai para o fim */
+}
+/* Dentro do mesmo cargo ainda há graduação: sênior, pleno, os algarismos
+   romanos do cozinheiro, júnior, e por último auxiliar, ajudante e aprendiz.
+   Maior número = mais graduado. O "COZINHEIRO (A) l" do cadastro está com L
+   minúsculo no lugar do algarismo I, então trato os dois igual. */
+function nivelCargo(cargo){
+  const c=semAcento(cargo);
+  if(/\bsenior\b|\bsr\b/.test(c))return 9;
+  if(/\bpleno\b/.test(c))return 7;
+  const rom=c.match(/[\s(]([ivl]+)\s*$/);
+  if(rom){
+    const r=rom[1].replace(/l/g,'i');
+    const mapa={'i':1,'ii':2,'iii':3,'iv':4,'v':5,'vi':6,'vii':7};
+    if(mapa[r]!==undefined)return mapa[r];
+  }
+  if(/\bjunior\b|\bjr\b/.test(c))return 2;
+  if(/auxiliar|ajudante|aprendiz/.test(c))return 0;
+  return 5;   /* sem graduação declarada fica no meio */
+}
 function pesoProblema(c){
   let n=0;
   if(maiorSeq(c.id)>(D.cfg.maxConsec||5))n+=2;
@@ -2637,7 +2683,10 @@ function ordenarTime(t){
   const a=t.slice();
   const pNome=(x,y)=>String(x.nome||'').localeCompare(String(y.nome||''),'pt-BR');
   if(o==='nome')a.sort(pNome);
-  else if(o==='funcao')a.sort((x,y)=>String(x.cargo||'~').localeCompare(String(y.cargo||'~'),'pt-BR')||pNome(x,y));
+  else if(o==='funcao')a.sort((x,y)=>
+    postoCargo(x.cargo)-postoCargo(y.cargo)
+    || nivelCargo(y.cargo)-nivelCargo(x.cargo)
+    || pNome(x,y));
   else if(o==='antiguidade')a.sort((x,y)=>String(x.admissao||'9999').localeCompare(String(y.admissao||'9999'))||pNome(x,y));
   else if(o==='horas')a.sort((x,y)=>horasMes(y.id)-horasMes(x.id)||pNome(x,y));
   else if(o==='folgas')a.sort((x,y)=>folgasNoMes(x.id)-folgasNoMes(y.id)||pNome(x,y));
