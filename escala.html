@@ -205,9 +205,87 @@ tbody tr:hover td{background:var(--zebra)}
   .cons-n{min-width:0;flex:1 1 100%}
   .cons-m{flex:1 1 100%}
 }
+/* ---- a tira de resumo: é o que faz tudo caber em uma linha ---- */
+.cr{display:flex;align-items:center;gap:9px;flex-wrap:wrap;cursor:pointer;
+  font-size:12px;color:var(--texto);user-select:none;flex:1 1 auto;min-width:0}
+.cr-t{font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul);white-space:nowrap}
+.cr-d{font-weight:700;white-space:nowrap}
+.cr-s{color:var(--fraco);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr-dica{font-size:11px;color:var(--fraco);font-style:italic}
+.cr-p,.cr-n{font-size:11px;font-weight:700;padding:1px 7px;border-radius:20px;white-space:nowrap}
+.cr-n.ok,.cr-p.ok{background:#e4f1ea;color:var(--verde)}
+.cr-n.at{background:#fbf0d8;color:#8a6604}
+.cr-n.no,.cr-p.falta{background:#fbe6e6;color:var(--vermelho)}
+#conselho .cons-cab{align-items:center;gap:10px}
+#conselho .cons-corpo{margin-top:4px}
+
+/* 1. FAIXA — fica no fluxo, mas fechada ocupa uma linha só */
+.cons-faixa #box-cons{padding:9px 14px;margin-bottom:12px}
+.cons-faixa.aberto #box-cons{padding:12px 16px}
+.cons-faixa.aberto .cons-corpo{max-height:44vh;overflow:auto}
+
+/* 2. LADO — gaveta presa na direita, por cima da grade: a grade mantém a
+      largura inteira, e fechada sobra só a tirinha vertical */
+.cons-lado #box-cons{position:fixed;right:10px;top:calc(var(--alt-nav,52px) + 12px);
+  width:min(390px,94vw);max-height:calc(100vh - var(--alt-nav,52px) - 26px);
+  overflow:auto;z-index:45;margin:0;padding:10px 13px;box-shadow:0 8px 28px #1b496526}
+.cons-lado .cr{font-size:11.5px}
+.cons-lado .cons-cab{flex-direction:column;align-items:stretch}
+.cons-lado .cons-ctl{justify-content:flex-start}
+.cons-lado .cons-n{min-width:0;flex:1 1 100%}
+.cons-lado .cons-m{flex:1 1 100%;margin-top:1px}
+.cons-lado .cons-l{flex-wrap:wrap}
+
+/* 3. RODAPÉ — barra colada embaixo; fechada é uma linha, aberta sobe */
+.cons-rodape #box-cons{position:fixed;left:0;right:0;bottom:0;z-index:45;margin:0;
+  border-radius:12px 12px 0 0;padding:8px 16px;box-shadow:0 -6px 24px #1b496522;
+  border-bottom:none}
+.cons-rodape.aberto .cons-corpo{max-height:46vh;overflow:auto;padding-bottom:4px}
+.cons-rodape #conselho{min-height:0}
+
+/* 4. BALÃO — não ocupa nada: a tira fica discreta e o painel só existe
+      depois do clique num dia da grade, flutuando no meio por cima */
+.cons-balao .cr-so{padding:7px 13px;background:var(--branco);border:1px solid var(--borda);
+  border-radius:10px;margin-bottom:12px;box-shadow:var(--sombra)}
+.cons-balao #box-cons{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(760px,94vw);max-height:84vh;overflow:auto;z-index:70;margin:0;
+  box-shadow:0 20px 60px #1b496544}
+#veu-cons{position:fixed;inset:0;background:#1b496533;z-index:65}
+/* 5. BOLHA — irmã da do pincel, com a mesma mecânica de toque e arrasto */
+#cons-bolha{position:fixed;z-index:62;width:54px;height:54px;border-radius:50%;
+  transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;
+  background:var(--azul);color:#fff;cursor:grab;touch-action:none;user-select:none;
+  box-shadow:0 6px 20px #1b496559;transition:background .18s,box-shadow .18s}
+#cons-bolha:active{cursor:grabbing}
+#cons-bolha.aberta{background:var(--terracota);z-index:72}
+#cons-bolha svg{width:28px;height:28px;display:block;pointer-events:none}
+#cons-bolha .selo{position:absolute;right:-4px;top:-4px;min-width:20px;height:20px;
+  border-radius:11px;font-size:11px;font-weight:800;line-height:20px;text-align:center;
+  padding:0 5px;border:2px solid var(--branco);pointer-events:none}
+#cons-bolha .selo.ok{background:var(--verde);color:#fff}
+#cons-bolha .selo.no{background:var(--vermelho);color:#fff}
+.cons-bolha-modo #box-cons{position:fixed;left:0;top:0;
+  width:min(430px,92vw);max-height:72vh;overflow:auto;z-index:70;margin:0;
+  padding:11px 14px;box-shadow:0 14px 44px #1b496540}
+.cons-bolha-modo .cr{font-size:11.5px}
+.cons-bolha-modo .cons-cab{flex-direction:column;align-items:stretch;gap:7px}
+.cons-bolha-modo .cons-ctl{justify-content:flex-start}
+.cons-bolha-modo .cons-n{min-width:0;flex:1 1 100%}
+.cons-bolha-modo .cons-m{flex:1 1 100%;margin-top:1px}
+.cons-bolha-modo .cons-l{flex-wrap:wrap}
+
+/* o rodapé e a gaveta flutuam: a página precisa de respiro para o último
+   card não ficar embaixo deles */
+.cons-rodape.aberto~*{}
+body.tem-rodape{padding-bottom:64px}
+
+@media(max-width:760px){
+  .cons-lado #box-cons{left:10px;right:10px;width:auto}
+  .cons-balao #box-cons{width:94vw}
+}
 #grade th.cons-col,#grade td.cons-col{box-shadow:inset 2px 0 0 var(--azul-claro),inset -2px 0 0 var(--azul-claro)}
 #grade thead th.cons-col{background:var(--azul-suave)!important}
-@media print{#box-cons,#conselho{display:none!important}
+@media print{#box-cons,#conselho,#veu-cons,#cons-bolha{display:none!important}
   #grade th.cons-col,#grade td.cons-col{box-shadow:none!important}}
 /* no modo forte a folga também para de sumir: ganha contorno */
 #grade.cor-forte .cel button.f{border-color:#c9d2d8;background:var(--folga)}
@@ -648,7 +726,11 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
       <label style="display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px;font-weight:400;color:var(--texto);margin:0">
         <input type="checkbox" id="cfg-cons" onchange="D.cfg.conselho=this.checked;salvar();renderTudo()" style="width:auto">
         Mostrar o painel "Quem pode entrar" na aba Escala</label>
-    </div></div>
+    </div>
+    <div class="grade2" style="margin-top:12px">
+      <div><label>Onde o painel fica</label><select id="cfg-conspos" onchange="setPosCons(this.value)"></select></div>
+    </div>
+    <p style="font-size:11.5px;color:var(--fraco);margin:8px 0 0">A faixa e o balão não empurram a grade. A gaveta e o rodapé flutuam por cima — a grade fica com a largura inteira.</p></div>
   <div class="card"><h3>Conformidade legal <span class="tag">o que o app confere</span></h3>
     <div id="conformidade"></div></div>
   <div class="card"><h3>Dados</h3>
@@ -3128,55 +3210,143 @@ function folgarDali(cid,dia){
 function fecharConselho(){D.cfg.conselho=false;salvar();renderTudo();}
 function abrirConselho(){D.cfg.conselho=true;salvar();renderTudo();}
 
-function renderConselho(){
-  const el=document.getElementById('conselho'); if(!el)return;
-  if(D.cfg.conselho===false){
-    el.innerHTML=`<div class="card" style="padding:10px 14px">
-      <button class="btn sec mini" onclick="abrirConselho()">Mostrar o conselho do dia</button>
-      <span style="font-size:11.5px;color:var(--fraco);margin-left:8px">Quem pode entrar, quem precisa folgar.</span></div>`;
-    return;
-  }
-  const sid=setorCons();
-  if(!sid||!EQ().length){el.innerHTML='';return;}
-  const dia=diaCons(), tid=turnoCons(), n=nDias();
-  if(!tid){el.innerHTML='';return;}
-  const st=D.setores.find(s=>s.id===sid), t=turnoDe(tid);
-  const g=conselhoDoDia(dia,tid,sid), pf=precisamFolgar(dia,sid);
-  const prec=demDoDia(sid,dia,tid), tem=escalados(sid,dia,tid), falta=prec-tem;
-  const fr=feriadoNoDia(dia);
+/* Onde o painel mora. Ele reclamou, com razão, que aberto por inteiro no meio
+   da página empurrava a grade para baixo — e a grade é o que ele veio ver.
+   Quatro lugares, mesma informação:
+     faixa  — uma tira fina na página, só os números; abre quando ele quer
+     lado   — gaveta na direita, flutuando por cima, grade com a largura toda
+     rodape — barra colada embaixo da tela, sobe quando abre
+     balao  — nada na tela: clica no dia na grade e o balão abre ali */
+const POS_CONS={
+  bolha: 'Bolha flutuante — não ocupa nada',
+  faixa: 'Faixa fina na página',
+  lado:  'Gaveta na lateral direita',
+  rodape:'Barra no rodapé da tela',
+  balao: 'Balão ao clicar no dia'
+};
+const posCons=()=>POS_CONS[D.cfg.consPos]?D.cfg.consPos:'bolha';
+function setPosCons(v){D.cfg.consPos=POS_CONS[v]?v:'bolha';
+  consAberto=!(v==='balao'||v==='bolha');salvar();renderTudo();}
+let consAberto=false;
+function alternarCons(){consAberto=!consAberto;renderConselho();}
+function abrirConsNoDia(d){
+  diaConselho=Math.min(nDias(),Math.max(1,+d||1));
+  consAberto=true; renderTudo();
+}
 
+/* A bolha do conselho, irmã da do pincel: ele já aprendeu a arrastar aquela,
+   então esta se comporta igual — toque abre, arrasto muda de lugar, a posição
+   fica guardada e presa dentro da tela. O selo traz o número de livres, para
+   ele decidir sem nem abrir. */
+const MARGEM_CB=74;
+function posConsBolha(){
+  const p=D.cfg.consXY||{};
+  /* padrão na esquerda de baixo: a bolha do pincel mora na direita, e duas
+     bolhas no mesmo canto brigariam pelo dedo. Ele arrasta para onde quiser. */
+  const x=(typeof p.x==='number')?p.x:MARGEM_CB;
+  const y=(typeof p.y==='number')?p.y:innerHeight-MARGEM_CB;
+  return {x:Math.max(MARGEM_CB,Math.min(innerWidth-MARGEM_CB,x)),
+          y:Math.max(MARGEM_CB,Math.min(innerHeight-MARGEM_CB,y))};
+}
+function aplicarPosConsBolha(){
+  const el=document.getElementById('cons-bolha'); if(!el)return;
+  const p=posConsBolha(); el.style.left=p.x+'px'; el.style.top=p.y+'px';
+}
+function armarArrastoCons(b){
+  if(!b||b._armado)return; b._armado=true;
+  let ini=null, moveu=false;
+  b.addEventListener('pointerdown',ev=>{
+    ev.preventDefault();
+    const p=posConsBolha();
+    ini={px:ev.clientX,py:ev.clientY,x:p.x,y:p.y}; moveu=false;
+    try{b.setPointerCapture(ev.pointerId);}catch(e){}
+  });
+  b.addEventListener('pointermove',ev=>{
+    if(!ini)return;
+    const dx=ev.clientX-ini.px, dy=ev.clientY-ini.py;
+    if(!moveu&&Math.hypot(dx,dy)<6)return;   /* 6px: tremor de mão não é arrasto */
+    moveu=true;
+    D.cfg.consXY={x:ini.x+dx,y:ini.y+dy};
+    aplicarPosConsBolha(); ancorarPainelBolha();
+  });
+  const soltar=ev=>{
+    if(!ini)return;
+    try{b.releasePointerCapture(ev.pointerId);}catch(e){}
+    if(moveu){const p=posConsBolha();D.cfg.consXY={x:p.x,y:p.y};salvar();}
+    else alternarCons();
+    ini=null;
+  };
+  b.addEventListener('pointerup',soltar);
+  b.addEventListener('pointercancel',soltar);
+}
+/* Encosta o painel na bolha: do lado em que couber, e sempre inteiro dentro
+   da tela. Sem isto, uma bolha arrastada para o canto abriria o painel
+   metade para fora — foi o erro das outras posições na primeira tentativa. */
+function ancorarPainelBolha(){
+  const box=document.getElementById('box-cons'); if(!box)return;
+  const p=posConsBolha(), M=10, folga=40;
+  const w=box.offsetWidth||430, h=box.offsetHeight||360;
+  let x = (p.x+folga+w+M<=innerWidth) ? p.x+folga          /* cabe à direita */
+        : (p.x-folga-w>=M)            ? p.x-folga-w        /* cabe à esquerda */
+        : Math.max(M,(innerWidth-w)/2);
+  let y = p.y-h/2;
+  y = Math.max(M, Math.min(innerHeight-h-M, y));
+  x = Math.max(M, Math.min(innerWidth-w-M, x));
+  box.style.left=Math.round(x)+'px'; box.style.top=Math.round(y)+'px';
+}
+addEventListener('resize',()=>{if(posCons()==='bolha'){aplicarPosConsBolha();ancorarPainelBolha();}});
+/* Desenho próprio: uma pessoa com o visto de liberada. Lê bem a 28px. */
+const ICONE_CONS=`<svg viewBox="0 0 24 24" aria-hidden="true">
+  <circle cx="9.5" cy="7" r="3.4" fill="currentColor"/>
+  <path d="M3 20c0-3.6 2.9-5.6 6.5-5.6 1.2 0 2.3.2 3.2.6-.6.9-1 2-1 3.2 0 .6.1 1.2.3 1.8z" fill="currentColor" opacity=".75"/>
+  <path d="M17.3 13.2a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zm2.2 3.3-2.7 3a.7.7 0 0 1-1 .04l-1.3-1.3a.7.7 0 1 1 1-1l.76.77 2.2-2.45a.7.7 0 1 1 1.04.94z" fill="currentColor"/>
+</svg>`;
+
+function consDados(){
+  const sid=setorCons(); if(!sid||!EQ().length)return null;
+  const tid=turnoCons(); if(!tid)return null;
+  const dia=diaCons();
+  return {sid,tid,dia,n:nDias(),
+    st:D.setores.find(s=>s.id===sid), t:turnoDe(tid),
+    g:conselhoDoDia(dia,tid,sid), pf:precisamFolgar(dia,sid),
+    prec:demDoDia(sid,dia,tid), tem:escalados(sid,dia,tid), fr:feriadoNoDia(dia)};
+}
+/* A linha de resumo: é ela que faz o painel caber numa tira. Quem monta escala
+   decide pelo número antes de ler nome nenhum — "faltam 9, tenho 8 livres". */
+function consResumo(D_){
+  const falta=D_.prec-D_.tem;
+  return `<span class="cr-d">dia ${D_.dia} · ${DIAS[dsem(D_.dia)]}</span>
+    <span class="cr-s">${esc(D_.st.nome)} · ${esc(D_.t.nome)}</span>
+    ${D_.prec?(falta>0?`<span class="cr-p falta">faltam ${falta}</span>`
+                     :`<span class="cr-p ok">${falta<0?(-falta)+' acima':'completo'}</span>`):''}
+    <span class="cr-n ok">${D_.g.livres.length} podem</span>
+    ${D_.g.custo.length?`<span class="cr-n at">${D_.g.custo.length} com custo</span>`:''}
+    ${D_.g.bloq.length?`<span class="cr-n no">${D_.g.bloq.length} não podem</span>`:''}
+    ${D_.pf.length?`<span class="cr-n no">${D_.pf.length} precisam folgar</span>`:''}`;
+}
+function consControles(D_){
+  return `${setorNaTela()?'':`<select onchange="setSetorCons(this.value)" title="Setor">
+      ${setoresComGente().map(x=>
+        `<option value="${x.id}"${x.id===D_.sid?' selected':''}>${esc(x.nome)}</option>`).join('')}
+    </select>`}
+    <button class="btn sec mini" onclick="andarDiaCons(-1)" ${D_.dia<=1?'disabled':''}>‹</button>
+    <select onchange="setDiaCons(this.value)" title="Dia do mês">
+      ${Array.from({length:D_.n},(_,i)=>i+1).map(d=>
+        `<option value="${d}"${d===D_.dia?' selected':''}>dia ${d} · ${DIAS[dsemDe(mesAtivo,d)]}</option>`).join('')}
+    </select>
+    <button class="btn sec mini" onclick="andarDiaCons(1)" ${D_.dia>=D_.n?'disabled':''}>›</button>
+    <select onchange="setTurnoCons(this.value)" title="Turno">
+      ${turnosDoSetor(D_.sid).map(x=>
+        `<option value="${x.id}"${x.id===D_.tid?' selected':''}>${esc(x.nome)} ${esc(x.inicio)}–${esc(x.fim)}</option>`).join('')}
+    </select>`;
+}
+function consCorpo(D_){
+  const dia=D_.dia, tid=D_.tid, g=D_.g;
   const linha=(x,acao)=>`<div class="cons-l">
-    <div class="cons-n"><b>${esc(x.c.nome)}</b>
-      <span>${esc(x.c.cargo)||'—'}</span></div>
-    <div class="cons-m">${x.motivos.map(m=>esc(m)).join(' · ')}</div>
-    ${acao||''}</div>`;
-
-  let h=`<div class="card" id="box-cons">
-    <div class="cons-cab">
-      <h3 style="margin:0">Quem pode entrar</h3>
-      <div class="cons-ctl">
-        ${setorNaTela()?'':`<select onchange="setSetorCons(this.value)" title="Setor">
-          ${setoresComGente().map(x=>
-            `<option value="${x.id}"${x.id===sid?' selected':''}>${esc(x.nome)}</option>`).join('')}
-        </select>`}
-        <button class="btn sec mini" onclick="andarDiaCons(-1)" ${dia<=1?'disabled':''}>‹</button>
-        <select onchange="setDiaCons(this.value)" title="Dia do mês">
-          ${Array.from({length:n},(_,i)=>i+1).map(d=>
-            `<option value="${d}"${d===dia?' selected':''}>dia ${d} · ${DIAS[dsemDe(mesAtivo,d)]}</option>`).join('')}
-        </select>
-        <button class="btn sec mini" onclick="andarDiaCons(1)" ${dia>=n?'disabled':''}>›</button>
-        <select onchange="setTurnoCons(this.value)" title="Turno">
-          ${turnosDoSetor(sid).map(x=>
-            `<option value="${x.id}"${x.id===tid?' selected':''}>${esc(x.nome)} ${esc(x.inicio)}–${esc(x.fim)}</option>`).join('')}
-        </select>
-        <button class="btn sec mini" onclick="fecharConselho()" title="Esconder este painel">×</button>
-      </div>
-    </div>
-    <p class="sub" style="margin:2px 0 10px">${esc(st.nome)} · ${esc(t.nome)} ·
-      dia ${dia} (${DIAS[dsem(dia)]})${fr?' · feriado: '+esc(fr.nome):''} —
-      ${prec?`precisa de ${prec}, tem ${tem}${falta>0?`, <b style="color:var(--vermelho)">falta ${falta}</b>`:(falta<0?`, ${-falta} acima`:', completo')}`
-            :`sem necessidade cadastrada para este turno; ${tem} escalado(s)`}</p>`;
-
+    <div class="cons-n"><b>${esc(x.c.nome)}</b><span>${esc(x.c.cargo)||'—'}</span></div>
+    <div class="cons-m">${x.motivos.map(m=>esc(m)).join(' · ')}</div>${acao||''}</div>`;
+  let h='';
+  if(D_.fr)h+=`<p style="font-size:11.5px;color:var(--terracota);margin:0 0 8px">Feriado: ${esc(D_.fr.nome)}.</p>`;
   if(g.livres.length)
     h+=`<div class="cons-g ok"><div class="cons-t">Pode entrar · ${g.livres.length}</div>
       ${g.livres.map(x=>linha(x,`<button class="btn vd mini" onclick="escalarDali('${x.c.id}',${dia},'${tid}')">Escalar</button>`)).join('')}</div>`;
@@ -3188,17 +3358,71 @@ function renderConselho(){
       ${g.bloq.map(x=>linha(x,x.firme?'':`<button class="btn sec mini" onclick="folgarDali('${x.c.id}',${dia})">Dar folga</button>`)).join('')}</div>`;
   if(!g.livres.length&&!g.custo.length)
     h+=`<p style="font-size:12.5px;color:var(--terracota);margin:8px 0 0"><b>Ninguém livre neste turno.</b>
-      Aqui não há escolha dentro da lei: ou entra alguém de outro setor pela cobertura, ou o dia fica com menos gente.</p>`;
-  if(pf.length)
-    h+=`<div class="cons-g no" style="margin-top:12px"><div class="cons-t">Já escalado e fora do limite · ${pf.length}</div>
-      ${pf.map(x=>`<div class="cons-l"><div class="cons-n"><b>${esc(x.c.nome)}</b>
+      Ou entra alguém de outro setor pela cobertura, ou o dia fica com menos gente.</p>`;
+  if(D_.pf.length)
+    h+=`<div class="cons-g no" style="margin-top:12px"><div class="cons-t">Já escalado e fora do limite · ${D_.pf.length}</div>
+      ${D_.pf.map(x=>`<div class="cons-l"><div class="cons-n"><b>${esc(x.c.nome)}</b>
         <span>${esc(turnoDe(x.v)?.nome)||'turno'}</span></div>
         <div class="cons-m">${x.mot.map(m=>esc(m)).join(' · ')}</div>
         <button class="btn mini" onclick="folgarDali('${x.c.id}',${dia})">Trocar por folga</button></div>`).join('')}</div>`;
   if(g.escalados.length)
-    h+=`<p style="font-size:11.5px;color:var(--fraco);margin:10px 0 0">Já escalados em outro turno ou neste:
+    h+=`<p style="font-size:11.5px;color:var(--fraco);margin:10px 0 0">Já escalados:
       ${g.escalados.map(x=>esc(x.c.nome.split(' ')[0])+' ('+esc(turnoDe(x.turnoAtual)?.cod||'?')+')').join(', ')}.</p>`;
-  el.innerHTML=h+'</div>';
+  return h;
+}
+
+function renderConselho(){
+  const el=document.getElementById('conselho'); if(!el)return;
+  el.className='';
+  if(D.cfg.conselho===false){
+    el.innerHTML=`<div class="card" style="padding:9px 14px">
+      <button class="btn sec mini" onclick="abrirConselho()">Mostrar quem pode entrar</button>
+      <span style="font-size:11.5px;color:var(--fraco);margin-left:8px">Volta em Ajustes também.</span></div>`;
+    document.body.classList.remove('tem-rodape');
+    return;
+  }
+  const d=consDados();
+  if(!d){el.innerHTML='';return;}
+  const pos=posCons(), ab=consAberto;
+  const seta=ab?'▾':'▸';
+  const cab=`<div class="cr" onclick="alternarCons()" title="${ab?'Recolher':'Abrir a lista'}">
+      <span class="cr-t">${seta} Quem pode entrar</span>${consResumo(d)}</div>`;
+  const ctl=`<div class="cons-ctl" onclick="event.stopPropagation()">${consControles(d)}
+      <button class="btn sec mini" onclick="fecharConselho()" title="Esconder de vez">×</button></div>`;
+
+  if(pos==='bolha'){
+    /* nada no fluxo da página: a grade começa onde começava antes da ideia.
+       Aberto, o painel encosta na bolha em vez de virar janela no meio da
+       tela, e sem véu — ele precisa ver a lista E pintar a grade ao mesmo
+       tempo; uma janela modal obrigaria a fechar a cada célula. */
+    const liv=d.g.livres.length;
+    el.className='cons-bolha-modo'+(ab?' aberto':'');
+    el.innerHTML=`<div id="cons-bolha" class="${ab?'aberta':''}" title="Quem pode entrar no dia ${d.dia} — arraste para mudar de lugar">
+        ${ICONE_CONS}<span class="selo ${liv?'ok':'no'}">${liv}</span></div>
+      ${ab?`<div class="card" id="box-cons">
+        <div class="cons-cab">${cab}${ctl}</div>
+        <div class="cons-corpo">${consCorpo(d)}</div></div>`:''}`;
+    document.body.classList.remove('tem-rodape');
+    const b=document.getElementById('cons-bolha');
+    armarArrastoCons(b); aplicarPosConsBolha(); ancorarPainelBolha();
+    return;
+  }
+  if(pos==='balao'){
+    /* nada ocupa espaço: só existe depois do clique no dia */
+    el.innerHTML=ab?`<div id="veu-cons" onclick="alternarCons()"></div>
+      <div class="card" id="box-cons" class-pos="balao">
+        <div class="cons-cab">${cab}${ctl}</div>
+        <div class="cons-corpo">${consCorpo(d)}</div></div>`
+      :`<div class="cr cr-so" onclick="alternarCons()">${seta} Quem pode entrar
+         <span class="cr-dica">clique num dia na grade</span>${consResumo(d)}</div>`;
+    el.className='cons-balao'+(ab?' aberto':'');
+    return;
+  }
+  el.className='cons-'+pos+(ab?' aberto':'');
+  el.innerHTML=`<div class="card" id="box-cons">
+      <div class="cons-cab">${cab}${ctl}</div>
+      ${ab?`<div class="cons-corpo">${consCorpo(d)}</div>`:''}
+    </div>`;
 }
 
 /* O freio: antes de gravar um turno que estoura a lei, o app diz o que estoura.
@@ -3508,7 +3732,7 @@ function renderGrade(){
   for(let d=1;d<=n;d++)
     {const fr=feriadoNoDia(d);
     h+=`<th class="${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}"
-      style="text-align:center;padding:4px 2px;cursor:pointer" onclick="setDiaCons(${d})"
+      style="text-align:center;padding:4px 2px;cursor:pointer" onclick="abrirConsNoDia(${d})"
       title="${fr?esc(fr.nome)+' — ':''}clique para ver quem pode entrar no dia ${d}">${d}
       <br><span style="font-weight:400;font-size:9px">${DC[dsem(d)]}</span>
       ${fr?`<br><span style="font-size:8px;color:var(--terracota)">${fr.tipo==='facultativo'?'opc':'fer'}</span>`:''}</th>`;}
@@ -4418,6 +4642,9 @@ function renderFeriados(){
   const dm=document.getElementById('fe-dom');if(dm)dm.checked=D.cfg.feriadoComoDomingo!==false;
   const fz=document.getElementById('cfg-freio');if(fz)fz.checked=D.cfg.freio!==false;
   const cn=document.getElementById('cfg-cons');if(cn)cn.checked=D.cfg.conselho!==false;
+  const cp=document.getElementById('cfg-conspos');
+  if(cp)cp.innerHTML=Object.entries(POS_CONS).map(([k,v])=>
+    `<option value="${k}"${k===posCons()?' selected':''}>${v}</option>`).join('');
   const ano=+sel.value||anoAtual;
   const lista=feriadosDoAno(ano).sort((a,b)=>a.data<b.data?-1:1);
   document.getElementById('lista-fer').innerHTML=
