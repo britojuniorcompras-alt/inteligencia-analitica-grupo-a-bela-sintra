@@ -170,6 +170,45 @@ tbody tr:hover td{background:var(--zebra)}
 .tag-cob{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.3px;
   text-transform:uppercase;color:var(--terracota);border:1px solid var(--terracota);
   border-radius:4px;padding:0 4px;margin-left:5px;vertical-align:1px}
+/* ===== conselho do dia =====
+   Três blocos com a cor do semáforo na borda esquerda, porque é por ela que o
+   olho acha o grupo antes de ler qualquer palavra. O motivo vem ao lado do
+   nome, na mesma linha: quem monta escala lê "José — chegaria a 6 dias" de uma
+   vez, sem precisar abrir nada. */
+.cons-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cons-ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cons-ctl select{padding:5px 7px;font-size:12px;border:1px solid var(--borda);border-radius:7px;
+  background:var(--branco);color:var(--texto);max-width:190px}
+.cons-ctl .btn.mini{padding:5px 9px;line-height:1}
+.cons-cab h3{flex:0 0 auto}
+.cons-ctl{flex:1 1 auto;justify-content:flex-end}
+.cons-g{margin-top:12px;border-left:4px solid var(--borda);padding-left:11px}
+.cons-g.ok{border-left-color:var(--verde)}
+.cons-g.at{border-left-color:var(--amarelo)}
+.cons-g.no{border-left-color:var(--vermelho)}
+.cons-t{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.7px;
+  color:var(--fraco);margin-bottom:5px}
+.cons-g.ok .cons-t{color:var(--verde)}
+.cons-g.at .cons-t{color:#9a7207}
+.cons-g.no .cons-t{color:var(--vermelho)}
+.cons-l{display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--borda)}
+.cons-l:first-of-type{border-top:none}
+.cons-n{min-width:168px;flex:0 0 auto;line-height:1.25}
+.cons-n b{font-size:13px;display:block}
+.cons-n span{font-size:10.5px;color:var(--fraco)}
+.cons-m{flex:1 1 auto;font-size:12px;color:var(--texto)}
+.cons-g.no .cons-m{color:var(--vermelho)}
+.cons-g.at .cons-m{color:#8a6604}
+.cons-g.ok .cons-m{color:var(--fraco)}
+@media(max-width:700px){
+  .cons-l{flex-wrap:wrap}
+  .cons-n{min-width:0;flex:1 1 100%}
+  .cons-m{flex:1 1 100%}
+}
+#grade th.cons-col,#grade td.cons-col{box-shadow:inset 2px 0 0 var(--azul-claro),inset -2px 0 0 var(--azul-claro)}
+#grade thead th.cons-col{background:var(--azul-suave)!important}
+@media print{#box-cons,#conselho{display:none!important}
+  #grade th.cons-col,#grade td.cons-col{box-shadow:none!important}}
 /* no modo forte a folga também para de sumir: ganha contorno */
 #grade.cor-forte .cel button.f{border-color:#c9d2d8;background:var(--folga)}
 #grade.cor-forte .cel button{border-width:1px;font-weight:800}
@@ -464,6 +503,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   <div id="pincel-casa"><div id="pincel"></div></div>
   <div id="visual"></div>
   <div id="esc-avisos"></div>
+  <div id="conselho"></div>
   <div class="card" id="box-leg"><details><summary style="cursor:pointer;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul)">Legenda e regras</summary><div id="legenda" style="margin-top:10px"></div></details></div>
   <div class="card" id="box-grade"><div class="rolar"><div id="grade"></div></div></div>
   <div class="card" id="box-cob"><h3>Semana ativa</h3><div id="sel-sem" class="linha"></div>
@@ -599,6 +639,16 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
         <input type="checkbox" id="fe-dom" onchange="D.cfg.feriadoComoDomingo=this.checked;salvar();renderTudo()" style="width:auto">
         Tratar feriado com a necessidade de domingo</label></div>
     <div id="lista-fer"></div></div>
+  <div class="card"><h3>Conselho do dia <span class="tag">ajuda ao montar</span></h3>
+    <p class="sub" style="margin-bottom:10px">Com o freio ligado, pintar um turno que estoura a lei faz o app dizer o que estoura e pedir confirmação. Ele nunca impede — só não deixa passar calado.</p>
+    <div class="linha">
+      <label style="display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px;font-weight:400;color:var(--texto);margin:0">
+        <input type="checkbox" id="cfg-freio" onchange="D.cfg.freio=this.checked;salvar();renderTudo()" style="width:auto">
+        Avisar antes de pintar um turno fora do limite</label>
+      <label style="display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px;font-weight:400;color:var(--texto);margin:0">
+        <input type="checkbox" id="cfg-cons" onchange="D.cfg.conselho=this.checked;salvar();renderTudo()" style="width:auto">
+        Mostrar o painel "Quem pode entrar" na aba Escala</label>
+    </div></div>
   <div class="card"><h3>Conformidade legal <span class="tag">o que o app confere</span></h3>
     <div id="conformidade"></div></div>
   <div class="card"><h3>Dados</h3>
@@ -1791,11 +1841,10 @@ function candidatosCobrir(sid,dia,tid){
       const hs=horasSem(c.id,sem), fg=folgasSem(c.id,sem);
       const sobra=jor-hs;
       /* simula para saber se cria sequência longa, sem deixar rastro na escala */
-      const salvo=D.escalaMes?.[mesAtivo]?.[c.id]?.[dia];
-      setE(c.id,dia,tid,false);
-      const seq=maiorSeq(c.id);
-      if(salvo===undefined){if(D.escalaMes[mesAtivo]?.[c.id])delete D.escalaMes[mesAtivo][c.id][dia];}
-      else setE(c.id,dia,salvo,false);
+      /* mesma casca vazia do simularDia: o setE cria mês e pessoa, e o
+         analisar() roda a cada desenho — sem esta limpeza a escala ia
+         engordando de registros em branco a cada tela */
+      const seq=simularDia(c.id,dia,tid,()=>maiorSeq(c.id));
       return {c,sobra,fg,seq,fds:fdsTrab(c.id),
         extra:Math.max(0,(t?.horas||0)-sobra),
         folgaOk:fg>D.cfg.folgasMin, seqOk:seq<=mx};
@@ -2866,6 +2915,305 @@ function estCel(v){
   const t=turnoDe(v);if(!t||!t.cor)return'';
   return forte?`background:${t.cor};color:#fff;border-color:${t.cor}`
               :`background:${t.cor}22;color:${t.cor};border-color:${t.cor}55`;}
+/* ============ Conselheiro do dia: quem pode entrar ============
+   Pedido do usuário: em vez de montar a escala e só descobrir na aba Sugestões
+   que furou a lei, ele quer que o app avise ANTES — "a Maria está livre, folgou
+   dia 3" / "o José não pode terça, chegaria a 6 dias". A ideia dele era uma
+   lista de dicas; aqui vai o parecer inteiro, porque a pergunta de quem monta
+   escala não é só "quem PODE" e sim "quem DEVO usar": os três grupos vêm
+   ordenados pelo custo, e o primeiro nome da lista verde é o melhor nome.
+
+   Três camadas:
+   1. parecerDia() — o motor. Diz o veredito de uma pessoa num dia, com o
+      motivo em português, e nunca deixa rastro na escala (simula e desfaz).
+   2. O painel — lista PODE / PODE COM CUSTO / NÃO PODE, com botão para
+      escalar direto dali, e o bloco de quem já está escalado e precisa folgar.
+   3. O freio no clique — ao pintar uma célula que estoura a lei, o app diz o
+      que vai estourar e pede confirmação, em vez de aceitar calado. */
+
+let diaConselho=null, turnoConselho=null;
+
+function diaCons(){
+  const n=nDias();
+  if(diaConselho>=1&&diaConselho<=n)return diaConselho;
+  /* sem escolha dele, abro no primeiro dia que tem furo no setor da tela:
+     é lá que a pergunta "quem pode entrar" nasce. Se o mês está fechado,
+     abro em hoje; se hoje é de outro mês, no dia 1. */
+  const sid=setorCons();
+  if(sid)for(let d=1;d<=n;d++)
+    if(turnosDoSetor(sid).some(t=>demDoDia(sid,d,t.id)>escalados(sid,d,t.id)))return d;
+  const hj=hojeISO();
+  return hj.slice(0,7)===mesAtivo?+hj.slice(8):1;
+}
+function setDiaCons(d){
+  const n=nDias();
+  diaConselho=Math.min(n,Math.max(1,+d||1));
+  renderTudo();
+}
+function andarDiaCons(p){setDiaCons(diaCons()+p);}
+let setorConselho=null;
+const setoresComGente=()=>D.setores.filter(st=>EQ().some(c=>c.setorId===st.id));
+function setorCons(){
+  /* o filtro da grade manda: se ele está olhando o Salão, o conselho é do
+     Salão. Só quando a grade mostra tudo é que a escolha própria vale. */
+  const s=setorNaTela();
+  if(s)return s;
+  const com=setoresComGente();
+  if(setorConselho&&com.some(x=>x.id===setorConselho))return setorConselho;
+  return com.length?com[0].id:(D.setores[0]?.id||null);
+}
+function setSetorCons(v){setorConselho=v;turnoConselho=null;diaConselho=null;renderTudo();}
+function turnoCons(){
+  const sid=setorCons(); if(!sid)return null;
+  const l=turnosDoSetor(sid); if(!l.length)return null;
+  if(turnoConselho&&l.some(t=>t.id===turnoConselho))return turnoConselho;
+  /* sem escolha dele, abro no turno com o maior furo do dia */
+  const d=diaCons();
+  let melhor=l[0], pior=-99;
+  l.forEach(t=>{const f=demDoDia(sid,d,t.id)-escalados(sid,d,t.id);
+    if(f>pior){pior=f;melhor=t;}});
+  return melhor.id;
+}
+function setTurnoCons(v){turnoConselho=v;renderTudo();}
+
+/* Mede algo com a célula fingida preenchida e devolve a escala como estava.
+   O finally é o que garante que um erro no meio não deixe turno fantasma. */
+function simularDia(cid,dia,val,fn){
+  const salvo=D.escalaMes?.[mesAtivo]?.[cid]?.[dia];
+  /* o setE cria o mês e a pessoa se não existirem; guardo o que já existia
+     para não deixar casca vazia atrás — uma casca não muda nenhum valor, mas
+     engorda o que vai para a nuvem e atrapalha comparar duas versões */
+  const haviaMes=!!D.escalaMes?.[mesAtivo], haviaPes=!!D.escalaMes?.[mesAtivo]?.[cid];
+  setE(cid,dia,val,false);
+  try{ return fn(); }
+  finally{
+    if(salvo===undefined){
+      if(D.escalaMes[mesAtivo]?.[cid]) delete D.escalaMes[mesAtivo][cid][dia];
+      if(!haviaPes&&D.escalaMes[mesAtivo]) delete D.escalaMes[mesAtivo][cid];
+      if(!haviaMes) delete D.escalaMes[mesAtivo];
+    }
+    else setE(cid,dia,salvo,false);
+  }
+}
+/* Último dia de folga antes deste, atravessando a virada do mês. É a frase que
+   ele pediu: "folgou tal dia e está livre". */
+function ultimaFolga(cid,dia){
+  for(let d=dia-1;d>=1;d--) if(getE(cid,d)==='F')return {ym:mesAtivo,d};
+  const ant=mesAnterior(mesAtivo), nA=nDiasDe(ant);
+  for(let d=nA;d>=Math.max(1,nA-13);d--) if(getEm(ant,cid,d)==='F')return {ym:ant,d};
+  return null;
+}
+function txtFolga(f){
+  if(!f)return null;
+  return f.ym===mesAtivo?('folgou dia '+f.d)
+    :('folgou dia '+f.d+' de '+rotMesDe(f.ym).split(' ')[0].toLowerCase());
+}
+
+/* O parecer. status: 'livre' | 'custo' | 'bloqueio' | 'escalado' | 'fora'
+   'fora' é quem não entra na conversa (outro setor, escala fixa, não faz o
+   turno) — não é notícia, então não vira linha na tela. */
+function parecerDia(c,dia,tid){
+  const t=turnoDe(tid), mx=D.cfg.maxConsec||5, jor=c.jornada||D.cfg.jornada;
+  const sem=semanas().find(w=>w.includes(dia))||[];
+  const R=(status,motivos,extra)=>Object.assign({c,status,motivos:motivos||[]},extra||{});
+
+  if(!t)return R('fora',['turno não encontrado']);
+  if(!turnosDoSetor(c.setorId).some(x=>x.id===tid))return R('fora',['turno não é do setor']);
+
+  /* já resolvido: não é candidato, mas o painel mostra como já escalado */
+  const v=getE(c.id,dia);
+  if(v&&v!=='F'&&v!=='FER'&&!ehAfast(v))
+    return R('escalado',[turnoDe(v)?.nome||'turno'],{turnoAtual:v});
+
+  /* impedimentos de cadastro e de calendário */
+  const af=afastadoNoDia(c.id,dia);
+  if(af)return R('bloqueio',[TIPOS_AF[af.tipo].nome.toLowerCase()+' até '+brData(af.fim)],{firme:true});
+  if(v==='FER')return R('bloqueio',['em férias neste dia'],{firme:true});
+  if(faltou(c.id,dia))return R('bloqueio',['falta registrada neste dia'],{firme:true});
+  if(!noRodizio(c))return R('fora',['escala fixa']);
+  if(!(c.turnosOk||[]).includes(tid))
+    return R('fora',['não faz '+t.nome+' no cadastro']);
+  if((c.folgaFixa||[]).includes(dsem(dia)))
+    return R('bloqueio',['folga fixa de '+DIAS[dsem(dia)].toLowerCase()+' no cadastro']);
+
+  /* ---- os quatro limites de lei, medidos com a célula fingida preenchida ---- */
+  const mot=[], obs=[];
+  const sim=simularDia(c.id,dia,tid,()=>({
+    seq:maiorSeq(c.id),
+    dom:dsem(dia)===6?domSeg(c.id):0,
+    fgSem:folgasSemCompleta(c.id,sem,mesAtivo),
+    hsSem:horasSemCompleta(c.id,sem,mesAtivo)
+  }));
+
+  if(sim.seq>mx)
+    mot.push('chegaria a '+sim.seq+' dias seguidos sem folga — o máximo é '+mx);
+  if(dsem(dia)===6&&sim.dom>limDom(c))
+    mot.push('seria o '+sim.dom+'º domingo seguido trabalhado — o máximo é '+limDom(c));
+  if(!respeita11h(c.id,dia,t))
+    mot.push('ficaria com menos de 11h de descanso entre um turno e o outro');
+  if(sim.fgSem<(D.cfg.folgasMin||2))
+    mot.push('a semana ficaria com '+sim.fgSem+' folga(s) — o mínimo é '+(D.cfg.folgasMin||2));
+
+  if(mot.length)return R('bloqueio',mot,{seq:sim.seq,fds:fdsTrab(c.id)});
+
+  /* ---- passou na lei: o que custa ---- */
+  const hsAntes=horasSemCompleta(c.id,sem,mesAtivo);
+  const sobra=h1(jor-hsAntes);
+  const extra=Math.max(0,h1((t.horas||0)-sobra));
+  if(extra>0)obs.push('geraria '+h1(extra)+'h de hora extra na semana');
+  if(sim.seq===mx)obs.push('ficaria no limite: '+mx+' dias seguidos, precisa folgar no dia seguinte');
+  if(dsem(dia)===6&&sim.dom===limDom(c))obs.push('fecharia o limite de domingos seguidos');
+  const fr=feriadoNoDia(dia);
+  if(fr&&fr.tipo!=='facultativo')obs.push('é feriado ('+fr.nome+')');
+
+  const fds=fdsTrab(c.id);
+  const bons=[];
+  const tf=txtFolga(ultimaFolga(c.id,dia)); if(tf)bons.push(tf);
+  /* a frase das horas tem de dizer a semana inteira, não só o que sobra:
+     "0h na semana" num mês que está sendo montado é a informação, e
+     "sobram 42h até 42h" era um jeito capenga de dizer a mesma coisa */
+  bons.push(hsAntes>0?(h1(hsAntes)+'h de '+jor+'h na semana')
+                     :'semana ainda sem turno');
+  if(sim.fgSem>=5)bons.push(sim.fgSem+' folgas nessa semana');
+  if(fds)bons.push(fds+' fim(ns) de semana no mês');
+
+  return R(obs.length?'custo':'livre',obs.length?obs:bons,
+    {bons,seq:sim.seq,extra,fds,sobra,hsSem:hsAntes});
+}
+
+/* Lista do dia, já na ordem de quem devo usar primeiro:
+   quem não gera extra, com menos dias seguidos, menos fins de semana. */
+function conselhoDoDia(dia,tid,sid){
+  const out=EQ().filter(c=>c.setorId===sid).map(c=>parecerDia(c,dia,tid));
+  const peso=x=>(x.extra||0)*10+(x.seq||0)+(x.fds||0)*2;
+  const ord=(a,b)=>peso(a)-peso(b)||a.c.nome.localeCompare(b.c.nome,'pt-BR');
+  return {
+    livres:  out.filter(x=>x.status==='livre').sort(ord),
+    custo:   out.filter(x=>x.status==='custo').sort(ord),
+    bloq:    out.filter(x=>x.status==='bloqueio').sort((a,b)=>a.c.nome.localeCompare(b.c.nome,'pt-BR')),
+    escalados:out.filter(x=>x.status==='escalado').sort((a,b)=>a.c.nome.localeCompare(b.c.nome,'pt-BR'))
+  };
+}
+/* O outro lado da pergunta dele: quem JÁ está escalado neste dia e, se
+   trabalhar, estoura algum limite. Esse é o "o José não pode terça". */
+function precisamFolgar(dia,sid){
+  const mx=D.cfg.maxConsec||5;
+  const sem=semanas().find(w=>w.includes(dia))||[];
+  return EQ().filter(c=>c.setorId===sid).map(c=>{
+    const v=getE(c.id,dia);
+    if(!v||v==='F'||v==='FER'||ehAfast(v)||faltou(c.id,dia))return null;
+    const mot=[];
+    const sq=maiorSeq(c.id);
+    if(sq>mx)mot.push(sq+' dias seguidos sem folga — o máximo é '+mx);
+    if(dsem(dia)===6){const ds=domSeg(c.id);
+      if(ds>limDom(c))mot.push(ds+' domingos seguidos — o máximo é '+limDom(c));}
+    const t=turnoDe(v);
+    if(t&&!respeita11h(c.id,dia,t))mot.push('menos de 11h de descanso entre turnos');
+    const fg=folgasSemCompleta(c.id,sem,mesAtivo);
+    if(fg<(D.cfg.folgasMin||2))mot.push('a semana está com '+fg+' folga(s) — o mínimo é '+(D.cfg.folgasMin||2));
+    return mot.length?{c,v,mot}:null;
+  }).filter(Boolean);
+}
+
+function escalarDali(cid,dia,tid){
+  setE(cid,dia,tid,true);
+  logar(`${colabDe(cid)?.nome}: ${turnoDe(tid)?.nome} no dia ${dia} pelo conselho do dia`);
+  salvar();renderTudo();
+}
+function folgarDali(cid,dia){
+  setE(cid,dia,'F',true);
+  logar(`${colabDe(cid)?.nome}: folga no dia ${dia} pelo conselho do dia`);
+  salvar();renderTudo();
+}
+function fecharConselho(){D.cfg.conselho=false;salvar();renderTudo();}
+function abrirConselho(){D.cfg.conselho=true;salvar();renderTudo();}
+
+function renderConselho(){
+  const el=document.getElementById('conselho'); if(!el)return;
+  if(D.cfg.conselho===false){
+    el.innerHTML=`<div class="card" style="padding:10px 14px">
+      <button class="btn sec mini" onclick="abrirConselho()">Mostrar o conselho do dia</button>
+      <span style="font-size:11.5px;color:var(--fraco);margin-left:8px">Quem pode entrar, quem precisa folgar.</span></div>`;
+    return;
+  }
+  const sid=setorCons();
+  if(!sid||!EQ().length){el.innerHTML='';return;}
+  const dia=diaCons(), tid=turnoCons(), n=nDias();
+  if(!tid){el.innerHTML='';return;}
+  const st=D.setores.find(s=>s.id===sid), t=turnoDe(tid);
+  const g=conselhoDoDia(dia,tid,sid), pf=precisamFolgar(dia,sid);
+  const prec=demDoDia(sid,dia,tid), tem=escalados(sid,dia,tid), falta=prec-tem;
+  const fr=feriadoNoDia(dia);
+
+  const linha=(x,acao)=>`<div class="cons-l">
+    <div class="cons-n"><b>${esc(x.c.nome)}</b>
+      <span>${esc(x.c.cargo)||'—'}</span></div>
+    <div class="cons-m">${x.motivos.map(m=>esc(m)).join(' · ')}</div>
+    ${acao||''}</div>`;
+
+  let h=`<div class="card" id="box-cons">
+    <div class="cons-cab">
+      <h3 style="margin:0">Quem pode entrar</h3>
+      <div class="cons-ctl">
+        ${setorNaTela()?'':`<select onchange="setSetorCons(this.value)" title="Setor">
+          ${setoresComGente().map(x=>
+            `<option value="${x.id}"${x.id===sid?' selected':''}>${esc(x.nome)}</option>`).join('')}
+        </select>`}
+        <button class="btn sec mini" onclick="andarDiaCons(-1)" ${dia<=1?'disabled':''}>‹</button>
+        <select onchange="setDiaCons(this.value)" title="Dia do mês">
+          ${Array.from({length:n},(_,i)=>i+1).map(d=>
+            `<option value="${d}"${d===dia?' selected':''}>dia ${d} · ${DIAS[dsemDe(mesAtivo,d)]}</option>`).join('')}
+        </select>
+        <button class="btn sec mini" onclick="andarDiaCons(1)" ${dia>=n?'disabled':''}>›</button>
+        <select onchange="setTurnoCons(this.value)" title="Turno">
+          ${turnosDoSetor(sid).map(x=>
+            `<option value="${x.id}"${x.id===tid?' selected':''}>${esc(x.nome)} ${esc(x.inicio)}–${esc(x.fim)}</option>`).join('')}
+        </select>
+        <button class="btn sec mini" onclick="fecharConselho()" title="Esconder este painel">×</button>
+      </div>
+    </div>
+    <p class="sub" style="margin:2px 0 10px">${esc(st.nome)} · ${esc(t.nome)} ·
+      dia ${dia} (${DIAS[dsem(dia)]})${fr?' · feriado: '+esc(fr.nome):''} —
+      ${prec?`precisa de ${prec}, tem ${tem}${falta>0?`, <b style="color:var(--vermelho)">falta ${falta}</b>`:(falta<0?`, ${-falta} acima`:', completo')}`
+            :`sem necessidade cadastrada para este turno; ${tem} escalado(s)`}</p>`;
+
+  if(g.livres.length)
+    h+=`<div class="cons-g ok"><div class="cons-t">Pode entrar · ${g.livres.length}</div>
+      ${g.livres.map(x=>linha(x,`<button class="btn vd mini" onclick="escalarDali('${x.c.id}',${dia},'${tid}')">Escalar</button>`)).join('')}</div>`;
+  if(g.custo.length)
+    h+=`<div class="cons-g at"><div class="cons-t">Pode, mas tem custo · ${g.custo.length}</div>
+      ${g.custo.map(x=>linha(x,`<button class="btn sec mini" onclick="escalarDali('${x.c.id}',${dia},'${tid}')">Escalar assim</button>`)).join('')}</div>`;
+  if(g.bloq.length)
+    h+=`<div class="cons-g no"><div class="cons-t">Não pode · ${g.bloq.length}</div>
+      ${g.bloq.map(x=>linha(x,x.firme?'':`<button class="btn sec mini" onclick="folgarDali('${x.c.id}',${dia})">Dar folga</button>`)).join('')}</div>`;
+  if(!g.livres.length&&!g.custo.length)
+    h+=`<p style="font-size:12.5px;color:var(--terracota);margin:8px 0 0"><b>Ninguém livre neste turno.</b>
+      Aqui não há escolha dentro da lei: ou entra alguém de outro setor pela cobertura, ou o dia fica com menos gente.</p>`;
+  if(pf.length)
+    h+=`<div class="cons-g no" style="margin-top:12px"><div class="cons-t">Já escalado e fora do limite · ${pf.length}</div>
+      ${pf.map(x=>`<div class="cons-l"><div class="cons-n"><b>${esc(x.c.nome)}</b>
+        <span>${esc(turnoDe(x.v)?.nome)||'turno'}</span></div>
+        <div class="cons-m">${x.mot.map(m=>esc(m)).join(' · ')}</div>
+        <button class="btn mini" onclick="folgarDali('${x.c.id}',${dia})">Trocar por folga</button></div>`).join('')}</div>`;
+  if(g.escalados.length)
+    h+=`<p style="font-size:11.5px;color:var(--fraco);margin:10px 0 0">Já escalados em outro turno ou neste:
+      ${g.escalados.map(x=>esc(x.c.nome.split(' ')[0])+' ('+esc(turnoDe(x.turnoAtual)?.cod||'?')+')').join(', ')}.</p>`;
+  el.innerHTML=h+'</div>';
+}
+
+/* O freio: antes de gravar um turno que estoura a lei, o app diz o que estoura.
+   Fica desligável, porque às vezes a casa precisa furar e ele sabe disso. */
+function freioDoClique(cid,dia,val){
+  if(D.cfg.freio===false)return true;
+  if(val==='F'||val==='FER'||ehAfast(val)||!turnoDe(val))return true;
+  const c=colabDe(cid); if(!c)return true;
+  const p=parecerDia(c,dia,val);
+  if(p.status!=='bloqueio'||p.firme)return true;
+  return confirm(`${c.nome} · dia ${dia} (${DIAS[dsem(dia)]}) · ${turnoDe(val).nome}\n\n`
+    +p.motivos.map(m=>'• '+m).join('\n')
+    +`\n\nPintar mesmo assim?`);
+}
+
 function clicarCel(c,d){
   const af=afastadoNoDia(c,d);
   if(af)return alert(`${colabDe(c)?.nome} está em ${TIPOS_AF[af.tipo].nome} de ${brData(af.ini)} a ${brData(af.fim)}.\n\nPara mudar, edite o período na aba Equipe.`);
@@ -2875,7 +3223,10 @@ function clicarCel(c,d){
   }else if(pincel==='LIMPAR'){
     setE(c,d,getE(c,d),false);
     if(D.manuais[mesAtivo])delete D.manuais[mesAtivo][c+'-'+d];
-  }else setE(c,d,pincel,true);
+  }else{
+    if(!freioDoClique(c,d,pincel))return;
+    setE(c,d,pincel,true);
+  }
   salvar();renderTudo();
 }
 const POS_PINCEL={
@@ -3147,14 +3498,18 @@ function renderGrade(){
   const n=nDias(), sems=semanas(), wi=iSem();
   const ativos=(sems[wi]||[]).filter(Boolean);
   const hojeD=hojeISO().slice(0,7)===mesAtivo?+hojeISO().slice(8):-1;
+  /* o dia que o painel "Quem pode entrar" está analisando: a coluna ganha um
+     contorno para ele não perder de vista de qual dia a lista está falando */
+  const dCons=(D.cfg.conselho===false)?-1:diaCons();
 
   /* z-index 6: esta é a quina, precisa ficar acima da linha de cima E da
      coluna da esquerda, que também são grudadas */
   let h=`<table><thead><tr><th style="min-width:230px;position:sticky;left:0;top:0;background:var(--branco);z-index:6">Colaborador</th>`;
   for(let d=1;d<=n;d++)
     {const fr=feriadoNoDia(d);
-    h+=`<th class="${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}"
-      style="text-align:center;padding:4px 2px" ${fr?`title="${esc(fr.nome)}"`:''}>${d}
+    h+=`<th class="${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}"
+      style="text-align:center;padding:4px 2px;cursor:pointer" onclick="setDiaCons(${d})"
+      title="${fr?esc(fr.nome)+' — ':''}clique para ver quem pode entrar no dia ${d}">${d}
       <br><span style="font-weight:400;font-size:9px">${DC[dsem(d)]}</span>
       ${fr?`<br><span style="font-size:8px;color:var(--terracota)">${fr.tipo==='facultativo'?'opc':'fer'}</span>`:''}</th>`;}
   h+=`<th style="text-align:center" title="Horas no mês">Horas<br><span class="so-larga" style="font-weight:400;font-size:9px">no mês</span></th>
@@ -3180,7 +3535,7 @@ function renderGrade(){
         const fer=feriadoNoDia(d);
         const nm=fal?'FALTA':(af?af.nome:(v==='F'?'Folga':(v==='FER'?'Férias':turnoDe(v)?.nome+' '+turnoDe(v)?.inicio+'–'+turnoDe(v)?.fim)))
           +(fer?' · feriado: '+fer.nome:'');
-        h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}">
+        h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}">
           <button class="${cls}${ehMan(c.id,d)?' man':''}" style="${fal?'':estCel(v)}"
             title="${esc(c.nome)} · dia ${d} (${DIAS[dsem(d)]}) · ${esc(nm)}${ehMan(c.id,d)?' · ajuste manual':''}"
             onclick="clicarCel('${c.id}',${d})">${fal?'!':rotCel(v)}</button></td>`;
@@ -4061,6 +4416,8 @@ function renderFeriados(){
   if(!sel.innerHTML)sel.innerHTML=[anoAtual-1,anoAtual,anoAtual+1,anoAtual+2]
     .map(a=>`<option ${a===anoAtual?'selected':''}>${a}</option>`).join('');
   const dm=document.getElementById('fe-dom');if(dm)dm.checked=D.cfg.feriadoComoDomingo!==false;
+  const fz=document.getElementById('cfg-freio');if(fz)fz.checked=D.cfg.freio!==false;
+  const cn=document.getElementById('cfg-cons');if(cn)cn.checked=D.cfg.conselho!==false;
   const ano=+sel.value||anoAtual;
   const lista=feriadosDoAno(ano).sort((a,b)=>a.data<b.data?-1:1);
   document.getElementById('lista-fer').innerHTML=
@@ -4375,7 +4732,7 @@ function renderTudo(){
   document.getElementById('sub-hdr').textContent=rotMes()+' · jornada '+D.cfg.jornada+'h';
 
   renderBarra();renderCab();renderPincel();renderLegenda();
-  renderHoje();renderBarraSetores();renderGrade();renderEscAvisos();renderCobSemana();renderCartoes();
+  renderHoje();renderBarraSetores();renderGrade();renderEscAvisos();renderConselho();renderCobSemana();renderCartoes();
   renderSug();renderEquipe();renderPrazos();renderAfast();renderDem();renderDiag();renderFech();renderAjustes();renderBaks();
   if(document.getElementById('painel-copia')?.style.display==='')renderCopia();
 
