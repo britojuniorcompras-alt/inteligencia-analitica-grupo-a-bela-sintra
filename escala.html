@@ -78,6 +78,11 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
    dos dias saía da tela e a pessoa perdia a conta de qual coluna estava
    olhando. Para o sticky do cabeçalho valer, a rolagem vertical tem de ser
    desta caixa e não da página — daí a altura máxima. */
+/* A caixa da grade para logo abaixo do menu em vez de subir junto com a
+   página. Sem isto, no modo "na grade" o pincel ia embora com a tabela, e nos
+   outros a linha dos dias sumia por cima: a rolagem passa a ser de dentro da
+   caixa, que é onde ela deve estar. */
+#box-grade{position:sticky;top:calc(var(--alt-nav,52px) + 10px);z-index:5}
 #box-grade>.rolar{max-height:calc(100vh - var(--alt-fixos,150px));overflow:auto}
 #grade thead th{position:sticky;top:0;z-index:3;background:var(--branco)}
 #grade tbody tr.sep td{position:sticky;top:var(--alt-cab,44px);z-index:2}
@@ -188,12 +193,62 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
 @keyframes piscar{0%{box-shadow:0 0 0 0 rgba(193,102,63,.55)}100%{box-shadow:0 0 0 14px rgba(193,102,63,0)}}
 .destaque{animation:piscar 1s ease-out 2;border-color:var(--terracota)!important}
 #pincel,#visual{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:var(--azul-suave);border-radius:10px;margin-bottom:12px}
-/* O pincel acompanha a rolagem: pintar célula no fim da lista exigia subir a
-   página, escolher o estado e descer de novo. Ele gruda logo abaixo do menu,
-   e a altura do menu eu meço em vez de chutar — ela muda conforme a largura
-   da janela, porque as abas quebram em duas linhas em tela estreita. */
-#pincel{position:sticky;top:var(--alt-nav,52px);z-index:30;
-  box-shadow:0 3px 10px rgba(27,73,101,.10)}
+/* ===== onde fica o pincel =====
+   Grudar a barra abaixo do menu parecia resolver e criou coisa pior: quando a
+   página rolava, ela passava por cima da linha dos dias, que também é grudada.
+   Em vez de escolher por ele, deixo quatro lugares e ele fica com o que
+   preferir. O padrão é "na grade", que é o único em que nada cobre nada:
+   pincel e dias dividem a mesma rolagem, um debaixo do outro. */
+
+/* 1. na grade — entra dentro da caixa da tabela, acima da linha dos dias */
+#pincel.p-grade{position:sticky;top:0;z-index:7;margin:0;border-radius:0;
+  border-bottom:1px solid var(--borda);box-shadow:0 2px 6px rgba(27,73,101,.08)}
+#grade.com-pincel thead th{top:var(--alt-pin,50px)}
+#grade.com-pincel thead th:first-child{top:var(--alt-pin,50px)}
+
+/* 2. ao lado — coluna à esquerda, sempre à vista, nada sobre a tabela */
+#pincel.p-lado{position:fixed;left:10px;top:50%;transform:translateY(-50%);
+  flex-direction:column;align-items:stretch;width:132px;z-index:35;margin:0;
+  box-shadow:0 6px 20px rgba(27,73,101,.16);max-height:86vh;overflow:auto}
+#pincel.p-lado .pb{width:100%;text-align:left}
+#pincel.p-lado>span{display:none}
+body.pincel-lado #box-grade,body.pincel-lado #box-cob,body.pincel-lado #esc-avisos,
+body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
+
+/* 3. no rodapé — pastilha flutuante embaixo, longe do cabeçalho */
+#pincel.p-rodape{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
+  width:auto;max-width:94vw;z-index:35;margin:0;border-radius:999px;
+  padding:8px 16px;box-shadow:0 8px 26px rgba(27,73,101,.22);background:var(--branco);
+  border:1px solid var(--borda)}
+#pincel.p-rodape>span{display:none}
+
+/* 4. bolha — uma bolinha que você arrasta para onde quiser; ao tocar, os
+   pincéis abrem em leque ao redor dela, como nos apps de pintura. Fechada,
+   todos os botões ficam empilhados no centro com escala zero: abrir é só
+   mandar cada um para o seu ângulo, então a animação sai de graça. */
+#pincel.p-bolha{position:fixed;z-index:60;margin:0;padding:0;background:transparent;
+  width:0;height:0;overflow:visible;display:block;touch-action:none}
+#pincel.p-bolha>b,#pincel.p-bolha .caixa>b,#pincel.p-bolha .caixa>span{display:none}
+#pincel.p-bolha .caixa{position:absolute;left:0;top:0;width:0;height:0}
+#pincel.p-bolha .pb{position:absolute;left:0;top:0;width:52px;height:52px;
+  margin:0;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:800;line-height:1;text-align:center;
+  box-shadow:0 4px 14px rgba(27,73,101,.22);
+  transform:translate(-50%,-50%) scale(0);opacity:0;pointer-events:none;
+  transition:transform .19s cubic-bezier(.22,1.2,.36,1),opacity .14s}
+#pincel.p-bolha.aberta .pb{opacity:1;pointer-events:auto}
+#pincel.p-bolha .pb.sel{outline:3px solid var(--azul);outline-offset:2px}
+#pincel.p-bolha .bolha{position:absolute;left:0;top:0;transform:translate(-50%,-50%);
+  width:58px;height:58px;border-radius:50%;border:none;cursor:grab;
+  background:var(--azul);color:#fff;font-weight:800;font-size:16px;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 6px 22px rgba(27,73,101,.34);touch-action:none;user-select:none}
+#pincel.p-bolha .bolha:active{cursor:grabbing}
+#pincel.p-bolha.aberta .bolha{background:var(--terracota)}
+/* véu que fecha o leque ao clicar fora, sem roubar o clique das células */
+#veu-pincel{position:fixed;inset:0;z-index:59;background:transparent;display:none}
+#veu-pincel.on{display:block}
+
 #visual{padding:8px 12px;background:transparent;border:1px solid var(--linha)}
 #pincel b,#visual b{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--azul);margin-right:4px}
 .pb{min-width:40px;height:30px;border:1px solid var(--borda);border-radius:6px;background:var(--branco);font:700 11px inherit;cursor:pointer;padding:0 8px}
@@ -249,7 +304,10 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
      senão a grade sairia cortada na altura de uma tela. O cabeçalho deixa de
      ser grudado e volta a ser cabeçalho de tabela, que o navegador já repete
      em cada página por conta do thead. */
+  #box-grade{position:static!important}
   #box-grade>.rolar{max-height:none!important;overflow:visible!important}
+  body.pincel-lado #box-grade,body.pincel-lado #box-cob,body.pincel-lado #esc-avisos,
+  body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:0!important}
   #grade thead th,#grade tbody tr.sep td{position:static!important}
   #grade td.placar b{font-size:8px!important;padding:0!important;background:none!important;color:#b3353a!important}
   table{font-size:8px}thead{display:table-header-group}
@@ -393,7 +451,8 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
       <span style="font-size:12px;color:var(--fraco)">No diálogo do Chrome, mantenha "Gráficos em segundo plano" marcado para as cores saírem.</span>
     </div>
   </div>
-  <div id="pincel"></div>
+  <div id="veu-pincel" onclick="fecharBolha()"></div>
+  <div id="pincel-casa"><div id="pincel"></div></div>
   <div id="visual"></div>
   <div id="esc-avisos"></div>
   <div class="card" id="box-leg"><details><summary style="cursor:pointer;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul)">Legenda e regras</summary><div id="legenda" style="margin-top:10px"></div></details></div>
@@ -628,7 +687,7 @@ function aplicarTema(id,recolorir){
 const PADRAO={
   cfg:{jornada:42,folgasMin:2,custoHora:16,maxConsec:5,maxFerias:1,feriadoComoDomingo:true,tema:'sintra',
        semDom:4, semDomF:2, tetoExperiencia:90, janelaPrazos:90,
-       gradeTam:'compacto', gradeCor:'suave', gradeOrdem:'cadastro'},
+       gradeTam:'compacto', gradeCor:'suave', gradeOrdem:'cadastro', pincelPos:'grade'},
   setores:[
     {id:'s1',nome:'Salão',cor:'#1b4965',funcoes:['Maître','Chefe de fila','Garçom','Commis','Hostess']},
     {id:'s2',nome:'Cozinha',cor:'#c1663f',funcoes:['Chef','Sous-chef','Cozinheiro','Chapeiro','Saladeiro','Auxiliar de cozinha']},
@@ -2810,16 +2869,149 @@ function clicarCel(c,d){
   }else setE(c,d,pincel,true);
   salvar();renderTudo();
 }
+const POS_PINCEL={
+  grade:   'Na grade',
+  lado:    'Ao lado',
+  rodape:  'No rodapé',
+  bolha:   'Bolha flutuante'
+};
+function setPincelPos(v){D.cfg.pincelPos=POS_PINCEL[v]?v:'grade';salvar();renderTudo();}
+/* ===== bolha arrastável com paleta em leque =====
+   Ideia do usuário, tirada dos apps de pintura do iPad: uma bolinha que mora
+   onde ele quiser e abre os pincéis em volta. Mantenho a posição guardada, e
+   presa dentro da tela — a janela muda de tamanho, e uma bolha largada no
+   canto direito de um monitor grande sumiria num notebook. */
+const RAIO_LEQUE=94, MARGEM_BOLHA=118;
+function posBolha(){
+  const p=D.cfg.pincelXY||{};
+  const x=(typeof p.x==='number')?p.x:innerWidth-130;
+  const y=(typeof p.y==='number')?p.y:innerHeight-130;
+  return {
+    x:Math.max(MARGEM_BOLHA,Math.min(innerWidth-MARGEM_BOLHA,x)),
+    y:Math.max(MARGEM_BOLHA,Math.min(innerHeight-MARGEM_BOLHA,y))
+  };
+}
+function aplicarPosBolha(){
+  const el=document.getElementById('pincel');
+  if(!el||!el.classList.contains('p-bolha'))return;
+  const p=posBolha();
+  el.style.left=p.x+'px'; el.style.top=p.y+'px';
+  espalharLeque();
+}
+/* Abre em círculo completo. A bolha é mantida longe das bordas, então o leque
+   sempre cabe — é mais previsível do que virar o leque conforme o lado. */
+function espalharLeque(){
+  const el=document.getElementById('pincel');if(!el)return;
+  const bts=[...el.querySelectorAll('.pb')];
+  const aberta=el.classList.contains('aberta');
+  const n=bts.length||1;
+  bts.forEach((b,i)=>{
+    if(!aberta){b.style.transform='translate(-50%,-50%) scale(0)';return;}
+    const ang=(-Math.PI/2)+(i*2*Math.PI/n);
+    const x=Math.cos(ang)*RAIO_LEQUE, y=Math.sin(ang)*RAIO_LEQUE;
+    b.style.transitionDelay=(i*18)+'ms';
+    b.style.transform=`translate(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${y.toFixed(1)}px)) scale(1)`;
+  });
+}
+function abrirBolha(){
+  const el=document.getElementById('pincel');if(!el)return;
+  el.classList.toggle('aberta');
+  const v=document.getElementById('veu-pincel');
+  if(v)v.classList.toggle('on',el.classList.contains('aberta'));
+  espalharLeque();
+}
+function fecharBolha(){
+  const el=document.getElementById('pincel');if(!el)return;
+  el.classList.remove('aberta');
+  document.getElementById('veu-pincel')?.classList.remove('on');
+  espalharLeque();
+}
+/* Arrastar e tocar no mesmo botão: só considero arrasto depois de 6px, senão
+   um tremor de mão viraria arrasto e a paleta nunca abriria. */
+function armarArrasto(bolha){
+  if(!bolha||bolha._armado)return; bolha._armado=true;
+  let ini=null, moveu=false;
+  bolha.addEventListener('pointerdown',ev=>{
+    ev.preventDefault();
+    const p=posBolha();
+    ini={px:ev.clientX,py:ev.clientY,x:p.x,y:p.y}; moveu=false;
+    bolha.setPointerCapture(ev.pointerId);
+  });
+  bolha.addEventListener('pointermove',ev=>{
+    if(!ini)return;
+    const dx=ev.clientX-ini.px, dy=ev.clientY-ini.py;
+    if(!moveu && Math.hypot(dx,dy)<6)return;
+    moveu=true;
+    D.cfg.pincelXY={x:ini.x+dx,y:ini.y+dy};
+    aplicarPosBolha();
+  });
+  const soltar=ev=>{
+    if(!ini)return;
+    try{bolha.releasePointerCapture(ev.pointerId);}catch(e){}
+    if(moveu){const p=posBolha();D.cfg.pincelXY={x:p.x,y:p.y};salvar();}
+    else abrirBolha();
+    ini=null;
+  };
+  bolha.addEventListener('pointerup',soltar);
+  bolha.addEventListener('pointercancel',soltar);
+}
+addEventListener('resize',()=>{if((D.cfg.pincelPos||'grade')==='bolha')aplicarPosBolha();});
+/* código curto de cada pincel, para caber no botão redondo */
+function curtoPincel(v){
+  if(v==='CICLO')return '↻';
+  if(v==='LIMPAR')return '↺';
+  if(v==='F')return 'F';
+  if(v==='FER')return 'FÉ';
+  const t=turnoDe(v); return t?(t.cod||'?'):'?';
+}
+/* rótulo curto do estado escolhido, para caber na bolinha */
+function rotPincel(){
+  if(pincel==='CICLO')return '↻';
+  if(pincel==='LIMPAR')return '↺';
+  if(pincel==='F')return 'F';
+  if(pincel==='FER')return 'FÉ';
+  const t=turnoDe(pincel); return t?t.cod:'?';
+}
 function renderPincel(){
   const el=document.getElementById('pincel');if(!el)return;
-  const b=(v,txt,st)=>`<button class="pb ${pincel===v?'sel':''}" style="${st||''}" onclick="pincel='${v}';renderTudo()">${txt}</button>`;
-  el.innerHTML='<b>Pincel</b>'
+  const pos=D.cfg.pincelPos||'grade';
+  /* na bolha o botão é redondo: vai o código curto, e o nome inteiro na dica */
+  /* no leque os botões ficam por cima da grade, então precisam de cor cheia e
+     letra branca: o tom claro da barra sumiria no meio das células */
+  const b=(v,txt,st,stb)=>pos==='bolha'
+    ? `<button class="pb ${pincel===v?'sel':''}" style="${stb||'background:var(--branco);color:var(--azul)'};border:2px solid #fff" title="${esc(String(txt).replace(/<[^>]+>/g,''))}" onclick="pincel='${v}';fecharBolha();renderTudo()">${esc(curtoPincel(v))}</button>`
+    : `<button class="pb ${pincel===v?'sel':''}" style="${st||''}" onclick="pincel='${v}';renderTudo()">${txt}</button>`;
+  el.innerHTML=(pos==='bolha'?'<div class="caixa">':'')
+    +'<b>Pincel</b>'
     +b('CICLO','Ciclar')
-    +D.turnos.map(t=>b(t.id,esc(t.cod||'?')+' · '+esc(t.nome),`background:${t.cor}22;color:${t.cor};border-color:${t.cor}55`)).join('')
-    +b('F','F · Folga','background:var(--folga);color:var(--folga-tx)')
-    +b('FER','FÉ · Férias','background:var(--ferias);color:var(--ferias-tx)')
+    +D.turnos.map(t=>b(t.id,esc(t.cod||'?')+' · '+esc(t.nome),
+        `background:${t.cor}22;color:${t.cor};border-color:${t.cor}55`,
+        `background:${t.cor};color:#fff`)).join('')
+    +b('F','F · Folga','background:var(--folga);color:var(--folga-tx)','background:#e8edf1;color:#4a5b68')
+    +b('FER','FÉ · Férias','background:var(--ferias);color:var(--ferias-tx)','background:#d9a13b;color:#fff')
     +b('LIMPAR','Soltar do manual')
-    +'<span style="font-size:11px;color:var(--fraco);margin-left:4px">Escolha um estado e clique nas células. "Soltar do manual" devolve a célula ao gerador.</span>';
+    +'<span style="font-size:11px;color:var(--fraco);margin-left:4px">Escolha um estado e clique nas células. "Soltar do manual" devolve a célula ao gerador.</span>'
+    +(pos==='bolha'?'</div><button class="bolha" title="Pincel atual: '+esc(rotPincel())+'. Toque para abrir a paleta, segure e arraste para mudar de lugar.">'+esc(rotPincel())+'</button>':'');
+  const estavaAberta=el.classList.contains('aberta');
+  el.className='p-'+pos+((pos==='bolha'&&estavaAberta)?' aberta':'');
+  document.body.classList.toggle('pincel-lado',pos==='lado');
+  if(pos==='bolha'){
+    armarArrasto(el.querySelector('.bolha'));
+    el.style.left=''; el.style.top='';
+    setTimeout(aplicarPosBolha,0);
+  }else{
+    fecharBolha();
+    el.style.left=''; el.style.top='';
+  }
+  /* no modo "na grade" a barra mora dentro da caixa que rola com a tabela —
+     é o que impede um cobrir o outro, porque os dois dividem a mesma rolagem */
+  const caixa=document.querySelector('#box-grade>.rolar');
+  if(pos==='grade'&&caixa){
+    if(el.parentElement!==caixa)caixa.insertBefore(el,caixa.firstChild);
+  }else{
+    const casa=document.getElementById('pincel-casa');
+    if(casa&&el.parentElement!==casa)casa.appendChild(el);
+  }
   renderVisual();
 }
 /* Tamanho e cor da grade. Fica ao lado do pincel porque é a mesma coisa:
@@ -2837,7 +3029,12 @@ function medirFixos(){
     ? Math.round(pin.getBoundingClientRect().height)+12 : 0;
   const r=document.documentElement.style;
   r.setProperty('--alt-nav',hn+'px');
-  r.setProperty('--alt-fixos',(hn+hp+30)+'px');
+  /* no modo "na grade" o pincel desce junto com a tabela, então ele não rouba
+     altura da janela; nos outros ele flutua e também não rouba */
+  r.setProperty('--alt-fixos',(hn+46)+'px');
+  const g=document.getElementById('grade');
+  if(g&&pin&&(D.cfg.pincelPos||'grade')==='grade')
+    g.style.setProperty('--alt-pin',Math.round(pin.getBoundingClientRect().height)+'px');
 }
 addEventListener('resize',()=>{clearTimeout(medirFixos._t);medirFixos._t=setTimeout(medirFixos,120);});
 
@@ -2859,6 +3056,11 @@ function renderVisual(){
         `<option value="${k}"${(D.cfg.gradeOrdem||'cadastro')===k?' selected':''} title="${esc(v.dica)}">${esc(v.nome)}</option>`).join('')
     +'</select>'
     +`<span style="font-size:11px;color:var(--fraco)">${esc(ORDENS[D.cfg.gradeOrdem||'cadastro'].dica)}</span>`
+    +'<span style="width:14px"></span>'
+    +`<b>Pincel</b><select onchange="setPincelPos(this.value)" style="width:auto;min-width:118px;padding:5px 8px;font-size:12px">`
+      +Object.entries(POS_PINCEL).map(([k,v])=>
+        `<option value="${k}"${(D.cfg.pincelPos||'grade')===k?' selected':''}>${esc(v)}</option>`).join('')
+    +'</select>'
     +'<span id="visual-aviso" style="font-size:11px;color:var(--fraco);margin-left:4px;flex-basis:100%"></span>';
   /* se a escolha fizer a grade estourar, digo na hora, sem esperar ele
      descobrir pela barra de rolagem */
@@ -2964,7 +3166,8 @@ function renderGrade(){
     });
   });
   el.className=(D.cfg.gradeTam==='grande'?'g-g':D.cfg.gradeTam==='medio'?'g-m':'')
-              +(coresFortes()?' cor-forte':'');
+              +(coresFortes()?' cor-forte':'')
+              +((D.cfg.pincelPos||'grade')==='grade'?' com-pincel':'');
   /* a faixa do setor gruda logo abaixo do cabeçalho; a altura dele muda com o
      tamanho escolhido, então meço depois de desenhar em vez de chutar */
   setTimeout(()=>{const th=el.querySelector('thead th');
