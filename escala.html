@@ -78,7 +78,7 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
    dos dias saía da tela e a pessoa perdia a conta de qual coluna estava
    olhando. Para o sticky do cabeçalho valer, a rolagem vertical tem de ser
    desta caixa e não da página — daí a altura máxima. */
-#box-grade>.rolar{max-height:calc(100vh - 150px);overflow:auto}
+#box-grade>.rolar{max-height:calc(100vh - var(--alt-fixos,150px));overflow:auto}
 #grade thead th{position:sticky;top:0;z-index:3;background:var(--branco)}
 #grade tbody tr.sep td{position:sticky;top:var(--alt-cab,44px);z-index:2}
 /* O corpo da página é limitado a 1500px, que é bom para ler texto e péssimo
@@ -188,6 +188,12 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
 @keyframes piscar{0%{box-shadow:0 0 0 0 rgba(193,102,63,.55)}100%{box-shadow:0 0 0 14px rgba(193,102,63,0)}}
 .destaque{animation:piscar 1s ease-out 2;border-color:var(--terracota)!important}
 #pincel,#visual{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:var(--azul-suave);border-radius:10px;margin-bottom:12px}
+/* O pincel acompanha a rolagem: pintar célula no fim da lista exigia subir a
+   página, escolher o estado e descer de novo. Ele gruda logo abaixo do menu,
+   e a altura do menu eu meço em vez de chutar — ela muda conforme a largura
+   da janela, porque as abas quebram em duas linhas em tela estreita. */
+#pincel{position:sticky;top:var(--alt-nav,52px);z-index:30;
+  box-shadow:0 3px 10px rgba(27,73,101,.10)}
 #visual{padding:8px 12px;background:transparent;border:1px solid var(--linha)}
 #pincel b,#visual b{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--azul);margin-right:4px}
 .pb{min-width:40px;height:30px;border:1px solid var(--borda);border-radius:6px;background:var(--branco);font:700 11px inherit;cursor:pointer;padding:0 8px}
@@ -2821,6 +2827,20 @@ function renderPincel(){
 function setGradeTam(v){D.cfg.gradeTam=v;salvar();renderTudo();}
 function setGradeCor(v){D.cfg.gradeCor=v;salvar();renderTudo();}
 function setGradeOrdem(v){D.cfg.gradeOrdem=ORDENS[v]?v:'cadastro';salvar();renderTudo();}
+/* Mede o que fica grudado no topo (menu + pincel) e repassa para o CSS: é com
+   isso que a grade sabe que altura pode ocupar sem passar por baixo deles. */
+function medirFixos(){
+  const nav=document.querySelector('nav');
+  const pin=document.getElementById('pincel');
+  const hn=nav?Math.round(nav.getBoundingClientRect().height):52;
+  const hp=(pin&&pin.offsetParent&&getComputedStyle(pin).display!=='none')
+    ? Math.round(pin.getBoundingClientRect().height)+12 : 0;
+  const r=document.documentElement.style;
+  r.setProperty('--alt-nav',hn+'px');
+  r.setProperty('--alt-fixos',(hn+hp+30)+'px');
+}
+addEventListener('resize',()=>{clearTimeout(medirFixos._t);medirFixos._t=setTimeout(medirFixos,120);});
+
 function renderVisual(){
   const el=document.getElementById('visual');if(!el)return;
   const tam=D.cfg.gradeTam||'compacto', cor=D.cfg.gradeCor||'suave';
@@ -2948,7 +2968,8 @@ function renderGrade(){
   /* a faixa do setor gruda logo abaixo do cabeçalho; a altura dele muda com o
      tamanho escolhido, então meço depois de desenhar em vez de chutar */
   setTimeout(()=>{const th=el.querySelector('thead th');
-    if(th)el.style.setProperty('--alt-cab',Math.round(th.getBoundingClientRect().height)+'px');},0);
+    if(th)el.style.setProperty('--alt-cab',Math.round(th.getBoundingClientRect().height)+'px');
+    medirFixos();},0);
   el.innerHTML=h+'</tbody></table><p style="margin-top:8px;font-size:11px;color:var(--fraco)">Passe o mouse sobre qualquer célula para ver o dia e o horário por extenso.</p>';
 
   const ss=document.getElementById('sel-sem');
