@@ -74,6 +74,13 @@ table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;padding:7px 9px;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco);border-bottom:2px solid var(--borda);white-space:nowrap}
 td{padding:6px 9px;border-bottom:1px solid var(--linha)}
 .rolar{overflow-x:auto;-webkit-overflow-scrolling:touch}
+/* Cabeçalho dos dias preso no topo. Rolando atrás do vigésimo garçom a linha
+   dos dias saía da tela e a pessoa perdia a conta de qual coluna estava
+   olhando. Para o sticky do cabeçalho valer, a rolagem vertical tem de ser
+   desta caixa e não da página — daí a altura máxima. */
+#box-grade>.rolar{max-height:calc(100vh - 150px);overflow:auto}
+#grade thead th{position:sticky;top:0;z-index:3;background:var(--branco)}
+#grade tbody tr.sep td{position:sticky;top:var(--alt-cab,44px);z-index:2}
 /* O corpo da página é limitado a 1500px, que é bom para ler texto e péssimo
    para uma grade de 31 dias: num monitor largo sobrava tela de um lado e a
    escala pedia barra de rolagem do outro. Estes dois blocos — a grade do mês
@@ -133,8 +140,19 @@ tbody tr:hover td{background:var(--zebra)}
    um valor que eu fixo por você. */
 #grade.g-m .cel button{width:38px;height:35px;font-size:15px;border-radius:8px}
 #grade.g-g .cel button{width:46px;height:42px;font-size:18px;border-radius:9px}
-#grade.g-m th{font-size:11px}
-#grade.g-g th{font-size:12px;padding-top:7px;padding-bottom:7px}
+/* Dia da semana e número do dia: é por eles que a pessoa se guia na grade,
+   então crescem junto com a célula em vez de ficarem na letra mínima. */
+#grade th{font-size:12px}
+#grade.g-m th{font-size:13px}
+#grade.g-g th{font-size:15px;padding-top:7px;padding-bottom:7px}
+/* Seq. e Dom. são o placar de cada pessoa: têm de ser legíveis de relance */
+#grade td.placar b{font-size:16px;line-height:1.1}
+#grade.g-m td.placar b{font-size:18px}
+#grade.g-g td.placar b{font-size:21px}
+#grade td.placar b.ruim{
+  display:inline-block;min-width:24px;padding:1px 5px;border-radius:6px;
+  background:var(--vermelho);color:#fff}
+#grade.g-m td.placar b.ruim,#grade.g-g td.placar b.ruim{min-width:28px}
 #grade.g-m td:first-child b,#grade.g-g td:first-child b{font-size:13px}
 /* Quem está fora da cobertura: gente alocada em outra casa, que aparece na
    grade para ser chamada em folga mas não entra na conta de quantas pessoas o
@@ -221,6 +239,13 @@ th.hoje-col{border-bottom:3px solid var(--verde)!important;color:var(--verde)}
   .card{box-shadow:none;border:none;padding:0;margin:0 0 8px}
   .card h3{font-size:10px;margin-bottom:4px}
   .rolar{overflow:visible!important}
+  /* no papel não existe rolagem: a caixa volta a ter a altura do conteúdo,
+     senão a grade sairia cortada na altura de uma tela. O cabeçalho deixa de
+     ser grudado e volta a ser cabeçalho de tabela, que o navegador já repete
+     em cada página por conta do thead. */
+  #box-grade>.rolar{max-height:none!important;overflow:visible!important}
+  #grade thead th,#grade tbody tr.sep td{position:static!important}
+  #grade td.placar b{font-size:8px!important;padding:0!important;background:none!important;color:#b3353a!important}
   table{font-size:8px}thead{display:table-header-group}
   tr{break-inside:avoid}th,td{padding:1px 2px!important;border:1px solid #c9d4db}
   th[style*=sticky],td[style*=sticky]{position:static!important}
@@ -2871,7 +2896,9 @@ function renderGrade(){
   const ativos=(sems[wi]||[]).filter(Boolean);
   const hojeD=hojeISO().slice(0,7)===mesAtivo?+hojeISO().slice(8):-1;
 
-  let h=`<table><thead><tr><th style="min-width:230px;position:sticky;left:0;background:var(--branco);z-index:2">Colaborador</th>`;
+  /* z-index 6: esta é a quina, precisa ficar acima da linha de cima E da
+     coluna da esquerda, que também são grudadas */
+  let h=`<table><thead><tr><th style="min-width:230px;position:sticky;left:0;top:0;background:var(--branco);z-index:6">Colaborador</th>`;
   for(let d=1;d<=n;d++)
     {const fr=feriadoNoDia(d);
     h+=`<th class="${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}"
@@ -2908,29 +2935,75 @@ function renderGrade(){
       }
       h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b></td>
           <td style="text-align:center">${fg}</td>
-          <td style="text-align:center" title="${esc(c.nome)}: ${sq} dia(s) seguidos sem folga, no máximo ${mx}.${vemSeq?` A contagem não começa no dia 1 — ele emenda ${vemSeq} dia(s) já trabalhado(s) no fim de ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:''}">
+          <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${sq} dia(s) seguidos sem folga, no máximo ${mx}.${vemSeq?` A contagem não começa no dia 1 — ele emenda ${vemSeq} dia(s) já trabalhado(s) no fim de ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:''}">
             <b class="${sq>mx?'ruim':'ok'}">${sq}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${mx}</span>
             ${vemSeq?`<br><span style="font-size:8px;color:var(--fraco)">vem ${esc(rotMesDe(mesAnterior(mesAtivo)).split(' ')[0].slice(0,3).toLowerCase())} +${vemSeq}</span>`:''}</td>
-          <td style="text-align:center" title="${esc(c.nome)}: ${ds} domingo(s) trabalhado(s) EM SEQUÊNCIA, no máximo ${lim}.${vem?` A contagem não começa no dia 1 — vem de ${vem} domingo(s) seguido(s) em ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:' A sequência começa dentro deste mês.'} Folga dominical exigida a cada ${cicloDom(c)} semanas.">
+          <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${ds} domingo(s) trabalhado(s) EM SEQUÊNCIA, no máximo ${lim}.${vem?` A contagem não começa no dia 1 — vem de ${vem} domingo(s) seguido(s) em ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:' A sequência começa dentro deste mês.'} Folga dominical exigida a cada ${cicloDom(c)} semanas.">
             <b class="${ds>lim?'ruim':'ok'}">${ds}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${lim}</span>
             ${vem?`<br><span style="font-size:8px;color:var(--fraco)">vem ${esc(rotMesDe(mesAnterior(mesAtivo)).split(' ')[0].slice(0,3).toLowerCase())} +${vem}</span>`:''}</td></tr>`;
     });
   });
   el.className=(D.cfg.gradeTam==='grande'?'g-g':D.cfg.gradeTam==='medio'?'g-m':'')
               +(coresFortes()?' cor-forte':'');
+  /* a faixa do setor gruda logo abaixo do cabeçalho; a altura dele muda com o
+     tamanho escolhido, então meço depois de desenhar em vez de chutar */
+  setTimeout(()=>{const th=el.querySelector('thead th');
+    if(th)el.style.setProperty('--alt-cab',Math.round(th.getBoundingClientRect().height)+'px');},0);
   el.innerHTML=h+'</tbody></table><p style="margin-top:8px;font-size:11px;color:var(--fraco)">Passe o mouse sobre qualquer célula para ver o dia e o horário por extenso.</p>';
 
   const ss=document.getElementById('sel-sem');
   if(ss)ss.innerHTML=sems.map((w,i)=>{const d=w.filter(Boolean);
     return `<button class="btn ${i===wi?'':'sec'} mini" onclick="semAtiva=${i};renderTudo()">${d[0]}–${d[d.length-1]}</button>`;}).join('');
 }
+/* Quem está fora do limite, por pessoa e com o número. O aviso antigo dizia
+   "42 pontos críticos" e citava um furo de cobertura qualquer — misturava
+   falta de gente num turno, que é problema de operação, com pessoa acima do
+   limite legal, que é problema de risco. São coisas diferentes e quem monta a
+   escala precisa ver a segunda pelo nome. */
+function foraDoPadrao(){
+  const mx=D.cfg.maxConsec||5, fmin=D.cfg.folgasMin||2, out=[];
+  EQ().forEach(c=>{
+    const m=[];
+    const sq=maiorSeq(c.id); if(sq>mx)m.push({q:'dias seguidos',tem:sq,lim:mx});
+    if(noRodizio(c)){const ds=domSeg(c.id),ld=limDom(c);
+      if(ds>ld)m.push({q:'domingos seguidos',tem:ds,lim:ld});}
+    const semRuins=semanas().filter(s=>s.filter(Boolean).length
+      && !semanaCompleta(s).some(p=>!p.fora&&afastadoNoDia(c.id,p.d))
+      && folgasSemCompleta(c.id,s)<fmin).length;
+    if(semRuins)m.push({q:'semana(s) com menos de '+fmin+' folgas',tem:semRuins,lim:0});
+    if(m.length)out.push({c,m});
+  });
+  return out;
+}
 function renderEscAvisos(){
   const el=document.getElementById('esc-avisos');if(!el)return;
-  const s=analisar(), cr=s.filter(x=>x.nivel==='c').length;
-  el.innerHTML = !EQ().length ? ''
-    : cr ? `<div class="nota at"><b>${cr} ponto(s) crítico(s) nesta escala.</b> ${esc(s.find(x=>x.nivel==='c').titulo)}${cr>1?` e mais ${cr-1}.`:'.'}
-        <br><button class="btn mini terr" style="margin-top:8px" onclick="irPara('sugestoes')">Ver sugestões</button></div>`
-    : `<div class="nota bo"><b>Escala sem pontos críticos.</b> Cobertura, folgas, sequências e domingos conferidos.</div>`;
+  if(!EQ().length){el.innerHTML='';return;}
+  const fora=foraDoPadrao();
+  const s=analisar();
+  const furos=s.filter(x=>x.nivel==='c'&&/·.*dia \d/.test(x.titulo)).length;
+  if(!fora.length){
+    el.innerHTML=`<div class="nota bo"><b>Ninguém fora do limite.</b> Dias seguidos, domingos e folga semanal conferidos em ${EQ().length} pessoa(s).`
+      +(furos?` Faltam pessoas em ${furos} turno(s) — isso é cobertura, não risco trabalhista. <button class="btn mini sec" style="margin-left:6px" onclick="irPara('sugestoes')">Ver</button>`:'')
+      +`</div>`;
+    return;
+  }
+  /* "Francisco de Assis" cortado em duas palavras vira "Francisco de", que não
+     identifica ninguém. Pulo as preposições ao encurtar. */
+  const curto=n=>{const p=String(n||'').split(/\s+/);
+    const seg=p.slice(1).find(w=>!/^(de|da|do|dos|das|e)$/i.test(w));
+    return seg?p[0]+' '+seg:p[0];};
+  const linha=x=>`<span style="display:inline-block;margin:0 0 5px 0;padding:0 12px;border-left:3px solid var(--vermelho)">
+      <b>${esc(curto(x.c.nome))}</b>
+      ${x.m.map(d=>`<span style="color:var(--vermelho);font-weight:700">${d.tem}</span>
+        <span style="color:var(--fraco)">${esc(d.q)}${d.lim?` (máx ${d.lim})`:''}</span>`).join(' · ')}</span>`;
+  el.innerHTML=`<div class="nota at">
+    <b>${fora.length} pessoa(s) fora do limite:</b><br>
+    <div style="margin-top:6px;line-height:1.9">${fora.slice(0,12).map(linha).join('')}
+      ${fora.length>12?`<span style="color:var(--fraco)">e mais ${fora.length-12}</span>`:''}</div>
+    <button class="btn mini terr" style="margin-top:8px" onclick="setGradeOrdem('problema')">Trazer para o topo da grade</button>
+    <button class="btn mini sec" style="margin-top:8px" onclick="irPara('sugestoes')">Ver como corrigir</button>
+    ${furos?`<div style="font-size:11px;color:var(--fraco);margin-top:7px">Além disso faltam pessoas em ${furos} turno(s) — isso é cobertura, não risco trabalhista.</div>`:''}
+  </div>`;
 }
 function renderCobSemana(){
   const el=document.getElementById('cob-semana');if(!el)return;
