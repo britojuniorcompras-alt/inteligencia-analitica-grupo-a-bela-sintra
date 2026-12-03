@@ -216,6 +216,7 @@ tbody tr:hover td{background:var(--zebra)}
 .cr-n.ok,.cr-p.ok{background:#e4f1ea;color:var(--verde)}
 .cr-n.at{background:#fbf0d8;color:#8a6604}
 .cr-n.no,.cr-p.falta{background:#fbe6e6;color:var(--vermelho)}
+.cr-n.fg{background:var(--azul-suave);color:var(--azul-claro)}
 #conselho .cons-cab{align-items:center;gap:10px}
 #conselho .cons-corpo{margin-top:4px}
 
@@ -283,6 +284,18 @@ body.tem-rodape{padding-bottom:64px}
   .cons-lado #box-cons{left:10px;right:10px;width:auto}
   .cons-balao #box-cons{width:94vw}
 }
+.cons-g.fg{border-left-color:var(--azul-claro)}
+.cons-g.fg .cons-t{color:var(--azul-claro)}
+.cons-g.fg .cons-m{color:var(--fraco)}
+.pl-fer{font-size:11.5px;color:var(--terracota);margin:0 0 8px}
+.pl-foto{border:1px solid var(--borda);border-radius:9px;padding:7px 10px;margin-bottom:10px;
+  font-size:12px;background:#fbfdfe}
+.pl-foto>div{display:flex;gap:8px;align-items:baseline;padding:2px 0}
+.pl-foto>div+div{border-top:1px dashed var(--borda)}
+.pl-foto>div>span:last-child{flex:1 1 auto;color:var(--texto);min-width:0}
+.pl-t{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;
+  color:var(--fraco);white-space:nowrap;min-width:106px}
+.pl-t.ok{color:var(--verde)} .pl-t.at{color:#9a7207}
 #grade th.cons-col,#grade td.cons-col{box-shadow:inset 2px 0 0 var(--azul-claro),inset -2px 0 0 var(--azul-claro)}
 #grade thead th.cons-col{background:var(--azul-suave)!important}
 @media print{#box-cons,#conselho,#veu-cons,#cons-bolha{display:none!important}
@@ -3169,12 +3182,58 @@ function conselhoDoDia(dia,tid,sid){
   const out=EQ().filter(c=>c.setorId===sid).map(c=>parecerDia(c,dia,tid));
   const peso=x=>(x.extra||0)*10+(x.seq||0)+(x.fds||0)*2;
   const ord=(a,b)=>peso(a)-peso(b)||a.c.nome.localeCompare(b.c.nome,'pt-BR');
+  const pn=(a,b)=>a.c.nome.localeCompare(b.c.nome,'pt-BR');
   return {
     livres:  out.filter(x=>x.status==='livre').sort(ord),
     custo:   out.filter(x=>x.status==='custo').sort(ord),
-    bloq:    out.filter(x=>x.status==='bloqueio').sort((a,b)=>a.c.nome.localeCompare(b.c.nome,'pt-BR')),
-    escalados:out.filter(x=>x.status==='escalado').sort((a,b)=>a.c.nome.localeCompare(b.c.nome,'pt-BR'))
+    bloq:    out.filter(x=>x.status==='bloqueio').sort(pn),
+    escalados:out.filter(x=>x.status==='escalado').sort(pn)
   };
+}
+/* dias seguidos trabalhados imediatamente ANTES do dia d, atravessando a
+   virada do mês. É a frase "ele já trabalhou N dias seguidos". */
+function seqAntesDe(cid,d){
+  let n=0;
+  for(let x=d-1;x>=1;x--){ if(trabalha(cid,x))n++; else return n; }
+  return n+seqEntrada(cid);   /* emendou o mês inteiro: puxa do mês anterior */
+}
+function domSegAte(cid,dia){
+  let run=domSegEntrada(cid);
+  for(let d=1;d<dia;d++){ if(dsem(d)!==6)continue;
+    if(trabalha(cid,d))run++; else run=0; }
+  return run;
+}
+/* Quem está escalado neste dia e PODE sair sem quebrar nada — o outro lado da
+   pergunta dele. Só entra na lista quem tem um motivo de verdade: ou a
+   cobertura aguenta a saída, ou a pessoa está pesada demais na semana. */
+function podemFolgar(dia,sid,jaAvisados){
+  const mx=D.cfg.maxConsec||5, fmin=D.cfg.folgasMin||2;
+  const sem=semanas().find(w=>w.includes(dia))||[];
+  const pular=new Set(jaAvisados||[]);
+  return EQ().filter(c=>c.setorId===sid).map(c=>{
+    if(pular.has(c.id))return null;            /* já aparece em "tem de folgar" */
+    const v=getE(c.id,dia);
+    if(!v||v==='F'||v==='FER'||ehAfast(v)||afastadoNoDia(c.id,dia)||faltou(c.id,dia))return null;
+    const t=turnoDe(v); if(!t)return null;
+    const mot=[], jor=c.jornada||D.cfg.jornada;
+    const prec=demDoDia(sid,dia,v), tem=escalados(sid,dia,v);
+    const sobraCob=!prec||(tem-1)>=prec;
+    const hs=horasSemCompleta(c.id,sem,mesAtivo);
+    const sq=seqAntesDe(c.id,dia)+1;
+    const fg=folgasSemCompleta(c.id,sem,mesAtivo);
+    if(sq>=mx)mot.push('está no '+sq+'º dia seguido');
+    if(hs>jor)mot.push(h1(hs)+'h na semana, acima de '+jor+'h');
+    if(fg<fmin)mot.push('a semana está com '+fg+' folga(s), o mínimo é '+fmin);
+    /* dizer "a cobertura segue completa" para cada um seria verdade pessoa a
+       pessoa e mentira na lista: se sobra 1, só 1 sai. Então digo a sobra. */
+    const sobra=prec?(tem-prec):0;
+    if(!mot.length&&sobraCob)mot.push(prec?('sobra '+sobra+' no '+t.nome+' — '+tem+' para '+prec)
+                                           :'sem necessidade cadastrada no '+t.nome);
+    if(!mot.length)return null;
+    if(!sobraCob)mot.push('abriria furo: ficaria '+(tem-1)+' para '+prec);
+    else if(prec&&mot.length&&!/^sobra /.test(mot[0]))mot.push('sobra '+sobra+' no '+t.nome);
+    return {c,v,t,mot,sobraCob,peso:(sobraCob?0:100)+(sq>=mx?-10:0)+(hs>jor?-5:0)};
+  }).filter(Boolean).sort((a,b)=>a.peso-b.peso||a.c.nome.localeCompare(b.c.nome,'pt-BR'));
 }
 /* O outro lado da pergunta dele: quem JÁ está escalado neste dia e, se
    trabalhar, estoura algum limite. Esse é o "o José não pode terça". */
@@ -3306,9 +3365,24 @@ function consDados(){
   const sid=setorCons(); if(!sid||!EQ().length)return null;
   const tid=turnoCons(); if(!tid)return null;
   const dia=diaCons();
+  const g=conselhoDoDia(dia,tid,sid), pf=precisamFolgar(dia,sid);
+  const pdf=podemFolgar(dia,sid,pf.map(x=>x.c.id));
+  /* a fotografia do dia: ele pediu "lista de quem trabalha e quem folga" */
+  const time=EQ().filter(c=>c.setorId===sid);
+  const trabalham=[], folgam=[], afastados=[];
+  time.forEach(c=>{
+    if(afastadoNoDia(c.id,dia)){afastados.push(c);return;}
+    const v=getE(c.id,dia);
+    if(v==='FER'||ehAfast(v)){afastados.push(c);return;}
+    if(v==='F'){folgam.push(c);return;}
+    if(v)trabalham.push({c,v});
+  });
+  const pn=(a,b)=>(a.c||a).nome.localeCompare((b.c||b).nome,'pt-BR');
+  trabalham.sort(pn);folgam.sort(pn);afastados.sort(pn);
   return {sid,tid,dia,n:nDias(),
     st:D.setores.find(s=>s.id===sid), t:turnoDe(tid),
-    g:conselhoDoDia(dia,tid,sid), pf:precisamFolgar(dia,sid),
+    g, pf, pdf, trabalham, folgam, afastados, time,
+    abertos:time.length-trabalham.length-folgam.length-afastados.length,
     prec:demDoDia(sid,dia,tid), tem:escalados(sid,dia,tid), fr:feriadoNoDia(dia)};
 }
 /* A linha de resumo: é ela que faz o painel caber numa tira. Quem monta escala
@@ -3321,8 +3395,9 @@ function consResumo(D_){
                      :`<span class="cr-p ok">${falta<0?(-falta)+' acima':'completo'}</span>`):''}
     <span class="cr-n ok">${D_.g.livres.length} podem</span>
     ${D_.g.custo.length?`<span class="cr-n at">${D_.g.custo.length} com custo</span>`:''}
-    ${D_.g.bloq.length?`<span class="cr-n no">${D_.g.bloq.length} não podem</span>`:''}
-    ${D_.pf.length?`<span class="cr-n no">${D_.pf.length} precisam folgar</span>`:''}`;
+    ${D_.pdf.length?`<span class="cr-n fg">${D_.pdf.length} podem folgar</span>`:''}
+    ${D_.pf.length?`<span class="cr-n no">${D_.pf.length} têm de folgar</span>`:''}
+    ${D_.g.bloq.length?`<span class="cr-n no">${D_.g.bloq.length} não podem</span>`:''}`;
 }
 function consControles(D_){
   return `${setorNaTela()?'':`<select onchange="setSetorCons(this.value)" title="Setor">
@@ -3344,33 +3419,49 @@ function consCorpo(D_){
   const dia=D_.dia, tid=D_.tid, g=D_.g;
   const linha=(x,acao)=>`<div class="cons-l">
     <div class="cons-n"><b>${esc(x.c.nome)}</b><span>${esc(x.c.cargo)||'—'}</span></div>
-    <div class="cons-m">${x.motivos.map(m=>esc(m)).join(' · ')}</div>${acao||''}</div>`;
+    <div class="cons-m">${(x.motivos||x.mot||[]).map(m=>esc(m)).join(' · ')}</div>${acao||''}</div>`;
+  const so=l=>l.map(x=>esc((x.c||x).nome.split(' ')[0])+(x.v?' ('+esc(turnoDe(x.v)?.cod||'?')+')':'')).join(', ');
   let h='';
-  if(D_.fr)h+=`<p style="font-size:11.5px;color:var(--terracota);margin:0 0 8px">Feriado: ${esc(D_.fr.nome)}.</p>`;
+  if(D_.fr)h+=`<p class="pl-fer">Feriado: ${esc(D_.fr.nome)}.</p>`;
+
+  /* 1. A fotografia do dia: é a "lista de quem trabalha e quem folga" que ele
+        pediu, lida de relance antes de qualquer sugestão. */
+  h+=`<div class="pl-foto">
+    <div><span class="pl-t ok">Trabalham · ${D_.trabalham.length}</span>
+      <span>${D_.trabalham.length?so(D_.trabalham):'ninguém ainda'}</span></div>
+    <div><span class="pl-t">Folgam · ${D_.folgam.length}</span>
+      <span>${D_.folgam.length?so(D_.folgam):'ninguém'}</span></div>
+    ${D_.afastados.length?`<div><span class="pl-t">Afastados · ${D_.afastados.length}</span>
+      <span>${so(D_.afastados)}</span></div>`:''}
+    ${D_.abertos?`<div><span class="pl-t at">Em branco · ${D_.abertos}</span>
+      <span>célula ainda sem nada — é o que falta decidir</span></div>`:''}
+  </div>`;
+
+  /* 2. As sugestões. Nada é aplicado sozinho: cada botão é um clique dele. */
   if(g.livres.length)
     h+=`<div class="cons-g ok"><div class="cons-t">Pode entrar · ${g.livres.length}</div>
       ${g.livres.map(x=>linha(x,`<button class="btn vd mini" onclick="escalarDali('${x.c.id}',${dia},'${tid}')">Escalar</button>`)).join('')}</div>`;
   if(g.custo.length)
     h+=`<div class="cons-g at"><div class="cons-t">Pode, mas tem custo · ${g.custo.length}</div>
       ${g.custo.map(x=>linha(x,`<button class="btn sec mini" onclick="escalarDali('${x.c.id}',${dia},'${tid}')">Escalar assim</button>`)).join('')}</div>`;
+  if(D_.pdf.length){
+    /* quantos cabem sair de fato, somando a sobra de cada turno */
+    const cabem=turnosDoSetor(D_.sid).reduce((a,t)=>{
+      const pr=demDoDia(D_.sid,dia,t.id); return a+(pr?Math.max(0,escalados(D_.sid,dia,t.id)-pr):0);},0);
+    h+=`<div class="cons-g fg"><div class="cons-t">Pode folgar · ${D_.pdf.length}${cabem?` — cabem ${cabem} sair sem abrir furo`:''}</div>
+      ${D_.pdf.map(x=>linha(x,`<button class="btn sec mini" onclick="folgarDali('${x.c.id}',${dia})">Dar folga</button>`)).join('')}</div>`;
+  }
+  if(D_.pf.length)
+    h+=`<div class="cons-g no"><div class="cons-t">Tem de folgar · ${D_.pf.length}</div>
+      ${D_.pf.map(x=>linha(x,`<button class="btn mini" onclick="folgarDali('${x.c.id}',${dia})">Dar folga</button>`)).join('')}</div>`;
   if(g.bloq.length)
-    h+=`<div class="cons-g no"><div class="cons-t">Não pode · ${g.bloq.length}</div>
+    h+=`<div class="cons-g no"><div class="cons-t">Não pode entrar · ${g.bloq.length}</div>
       ${g.bloq.map(x=>linha(x,x.firme?'':`<button class="btn sec mini" onclick="folgarDali('${x.c.id}',${dia})">Dar folga</button>`)).join('')}</div>`;
-  if(!g.livres.length&&!g.custo.length)
+  if(!g.livres.length&&!g.custo.length&&D_.abertos)
     h+=`<p style="font-size:12.5px;color:var(--terracota);margin:8px 0 0"><b>Ninguém livre neste turno.</b>
       Ou entra alguém de outro setor pela cobertura, ou o dia fica com menos gente.</p>`;
-  if(D_.pf.length)
-    h+=`<div class="cons-g no" style="margin-top:12px"><div class="cons-t">Já escalado e fora do limite · ${D_.pf.length}</div>
-      ${D_.pf.map(x=>`<div class="cons-l"><div class="cons-n"><b>${esc(x.c.nome)}</b>
-        <span>${esc(turnoDe(x.v)?.nome)||'turno'}</span></div>
-        <div class="cons-m">${x.mot.map(m=>esc(m)).join(' · ')}</div>
-        <button class="btn mini" onclick="folgarDali('${x.c.id}',${dia})">Trocar por folga</button></div>`).join('')}</div>`;
-  if(g.escalados.length)
-    h+=`<p style="font-size:11.5px;color:var(--fraco);margin:10px 0 0">Já escalados:
-      ${g.escalados.map(x=>esc(x.c.nome.split(' ')[0])+' ('+esc(turnoDe(x.turnoAtual)?.cod||'?')+')').join(', ')}.</p>`;
   return h;
 }
-
 function renderConselho(){
   const el=document.getElementById('conselho'); if(!el)return;
   el.className='';
