@@ -649,7 +649,7 @@ footer{text-align:center;padding:26px;color:var(--tx3);font-size:12px;border-top
     <iframe id="escala-frame" title="Escala da bela Sintra"
       onload="if(this.getAttribute('src')&&window.escalaOk)escalaOk()"
       onerror="if(window.escalaFalhou)escalaFalhou()"
-      style="width:100%;height:calc(100vh - 56px);min-height:600px;border:0;display:block"></iframe>
+      style="width:100%;height:100vh;min-height:520px;border:0;display:block;position:sticky;top:0"></iframe>
     <p class="vd" style="margin:6px 16px">
       <a href="escala.html" target="_blank" rel="noopener">Abrir a escala em uma aba separada</a>
       · <a href="#" onclick="recarregarEscala();return false">Recarregar a escala</a>
@@ -1044,6 +1044,14 @@ function go(v){CUR=v;
        versão antiga por mais que recarregue a página de fora. */
     const fr=document.getElementById('escala-frame');
     if(fr&&!fr.getAttribute('src'))fr.setAttribute('src','escala.html?v='+Date.now());
+    /* Encosta a escala no topo da janela. Ela ocupa a altura inteira da tela,
+       então entrando na aba sem isto a parte de baixo dela ficava fora do
+       campo de visão — e o que a escala posiciona pelo rodapé (o pincel, por
+       exemplo) caía num ponto que o usuário nunca via. */
+    setTimeout(()=>{
+      const f=document.getElementById('escala-frame');
+      if(f)scrollTo({top:Math.max(0,f.getBoundingClientRect().top+scrollY),behavior:'auto'});
+    },80);
     avisoEscala();
     setTimeout(()=>{ if(!escalaCarregou)escalaFalhou(); },2500);
     return;

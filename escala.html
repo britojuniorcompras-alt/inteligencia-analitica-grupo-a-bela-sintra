@@ -243,6 +243,15 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   background:var(--azul);color:#fff;font-weight:800;font-size:16px;
   display:flex;align-items:center;justify-content:center;
   box-shadow:0 6px 22px rgba(27,73,101,.34);touch-action:none;user-select:none}
+/* o desenho do pincel diz o que o botão é; o selo diz com que estado ele
+   está carregado. Sem o desenho a bolinha era só uma letra solta na tela. */
+#pincel.p-bolha .bolha svg{width:30px;height:30px;display:block;pointer-events:none}
+#pincel.p-bolha .bolha .selo{position:absolute;right:-3px;bottom:-3px;
+  min-width:23px;height:23px;padding:0 4px;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:800;line-height:1;border:2px solid #fff;
+  box-shadow:0 2px 6px rgba(27,73,101,.3);pointer-events:none}
+#pincel.p-bolha.aberta .bolha svg{transform:rotate(-18deg);transition:transform .2s}
 #pincel.p-bolha .bolha:active{cursor:grabbing}
 #pincel.p-bolha.aberta .bolha{background:var(--terracota)}
 /* véu que fecha o leque ao clicar fora, sem roubar o clique das células */
@@ -2964,6 +2973,21 @@ function curtoPincel(v){
   if(v==='FER')return 'FÉ';
   const t=turnoDe(v); return t?(t.cod||'?'):'?';
 }
+/* Pincel desenhado: cabo, virola e cerdas. Desenho próprio, em três peças,
+   para ler bem a 30px. */
+const ICONE_PINCEL=`<svg viewBox="0 0 24 24" aria-hidden="true">
+  <path d="M20 4.2a2 2 0 0 0-2.8 0l-6.6 6.6 2.6 2.6 6.8-6.4a2 2 0 0 0 0-2.8z" fill="currentColor"/>
+  <path d="M10.6 10.8 13.2 13.4 10.2 16.4 7.6 13.8z" fill="currentColor" opacity=".72"/>
+  <path d="M7.4 14.1 10 16.7c0 1.9-1.6 3.4-3.5 3.4H3.1c1.6-.8 2.1-2.2 2.2-3.4.1-1.1.6-1.9 2.1-2.6z" fill="currentColor" opacity=".52"/>
+</svg>`;
+/* cor do selo, para ele mostrar o estado e não só a letra */
+function corPincel(){
+  if(pincel==='F')return {bg:'#e8edf1',tx:'#4a5b68'};
+  if(pincel==='FER')return {bg:'#d9a13b',tx:'#fff'};
+  if(pincel==='CICLO'||pincel==='LIMPAR')return {bg:'#fff',tx:'var(--azul)'};
+  const t=turnoDe(pincel);
+  return t&&t.cor?{bg:t.cor,tx:'#fff'}:{bg:'#fff',tx:'var(--azul)'};
+}
 /* rótulo curto do estado escolhido, para caber na bolinha */
 function rotPincel(){
   if(pincel==='CICLO')return '↻';
@@ -2991,7 +3015,13 @@ function renderPincel(){
     +b('FER','FÉ · Férias','background:var(--ferias);color:var(--ferias-tx)','background:#d9a13b;color:#fff')
     +b('LIMPAR','Soltar do manual')
     +'<span style="font-size:11px;color:var(--fraco);margin-left:4px">Escolha um estado e clique nas células. "Soltar do manual" devolve a célula ao gerador.</span>'
-    +(pos==='bolha'?'</div><button class="bolha" title="Pincel atual: '+esc(rotPincel())+'. Toque para abrir a paleta, segure e arraste para mudar de lugar.">'+esc(rotPincel())+'</button>':'');
+    +(pos==='bolha'
+      ? '</div><button class="bolha" title="Pincel atual: '+esc(rotPincel())
+        +'. Toque para abrir a paleta, segure e arraste para mudar de lugar.">'
+        +ICONE_PINCEL
+        +`<span class="selo" style="background:${corPincel().bg};color:${corPincel().tx}">${esc(rotPincel())}</span>`
+        +'</button>'
+      : '');
   const estavaAberta=el.classList.contains('aberta');
   el.className='p-'+pos+((pos==='bolha'&&estavaAberta)?' aberta':'');
   document.body.classList.toggle('pincel-lado',pos==='lado');
