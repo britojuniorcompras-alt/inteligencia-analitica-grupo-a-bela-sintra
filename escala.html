@@ -3130,6 +3130,13 @@ function imprimirAgora(){
 }
 
 /* ============ ESCALA ============ */
+/* Quem está alocado em outra unidade só ajuda aqui em dias certos. Ele corrigiu
+   em 04/12/2026: são terça e quarta apenas — na quinta eles já não estão.
+   Fica numa constante só porque o número vivia cravado em dois lugares (o
+   plano do mês e o freio da bolha) e podiam sair de sincronia sem ninguém ver.
+   Dias da semana: 0=Seg 1=Ter 2=Qua 3=Qui 4=Sex 5=Sáb 6=Dom. */
+const FORA_UNIDADE=[0,3,4,5,6];                  /* os dias em que NÃO aparecem */
+const FORA_UNIDADE_TX='só vem terça e quarta';
 function rotCel(v){
   if(ehAfast(v))return TIPOS_AF[v.slice(3)]?.cod||'AF';
   if(v==='F')return'F';if(v==='FER')return'FÉ';
@@ -3242,12 +3249,11 @@ function calcularPlano(sid){
      foi o que o teste cego pegou. */
   /* Quem está alocado em outra unidade só aparece aqui em dias certos. O app
      já guarda isso em alocadoEm ("cobre folga · Dois Rios"), então leio de lá
-     em vez de pedir cadastro novo. Sem folga fixa cadastrada, o padrão é
-     terça, quarta e quinta — que é o combinado hoje e ele pode mudar na ficha
-     de cada um. */
+     em vez de pedir cadastro novo. Sem folga fixa cadastrada vale o combinado
+     da casa (FORA_UNIDADE); com folga fixa na ficha, a ficha manda. */
   const diasFora=c=>{
     if((c.folgaFixa||[]).length)return c.folgaFixa;
-    if(c.alocadoEm)return [0,4,5,6];      /* só ter, qua, qui */
+    if(c.alocadoEm)return FORA_UNIDADE.slice();
     return [];
   };
   const padraoVisitante=c=>{
@@ -3561,11 +3567,11 @@ function parecerDia(c,dia,tid){
     return R('fora',['não faz '+t.nome+' no cadastro']);
   if((c.folgaFixa||[]).includes(dsem(dia)))
     return R('bloqueio',['folga fixa de '+DIAS[dsem(dia)].toLowerCase()+' no cadastro']);
-  if(!(c.folgaFixa||[]).length&&c.alocadoEm&&[0,4,5,6].includes(dsem(dia)))
+  if(!(c.folgaFixa||[]).length&&c.alocadoEm&&FORA_UNIDADE.includes(dsem(dia)))
     /* sem firme: trazer alguém da outra unidade num dia fora do combinado é
        decisão dele, não impossibilidade. O freio avisa e ele decide. */
     return R('bloqueio',['está no '+(c.alocadoEm==='campos'?'Dois Rios':'Chiado')
-      +' — só vem terça, quarta e quinta']);
+      +' — '+FORA_UNIDADE_TX]);
 
   /* ---- os quatro limites de lei, medidos com a célula fingida preenchida ---- */
   const mot=[], obs=[];
