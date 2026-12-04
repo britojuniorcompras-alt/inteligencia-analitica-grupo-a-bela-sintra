@@ -284,6 +284,16 @@ body.tem-rodape{padding-bottom:64px}
   .cons-lado #box-cons{left:10px;right:10px;width:auto}
   .cons-balao #box-cons{width:94vw}
 }
+/* ===== versões ===== */
+.vs-sep{height:1px;background:var(--borda);margin:18px 0 13px}
+.vs-l{display:flex;align-items:center;gap:9px;padding:7px 0;border-top:1px solid var(--borda)}
+.vs-l:first-of-type{border-top:none}
+.vs-i{flex:1 1 auto;min-width:0;line-height:1.3}
+.vs-i b{font-size:13px;display:block}
+.vs-i span{font-size:11px;color:var(--fraco);display:block}
+.vs-i .vs-d{color:var(--terracota);font-size:11px}
+#box-versoes .vz{font-size:12px;color:var(--fraco);margin:4px 0}
+@media(max-width:640px){.vs-l{flex-wrap:wrap}.vs-i{flex:1 1 100%}}
 .cons-g.fg{border-left-color:var(--azul-claro)}
 .cons-g.fg .cons-t{color:var(--azul-claro)}
 .cons-g.fg .cons-m{color:var(--fraco)}
@@ -553,6 +563,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
     <button class="btn sec" onclick="limparMes()">Limpar</button>
     <button class="btn vd" onclick="abrirCopia()">Copiar dia/semana…</button>
     <button class="btn sec" onclick="abrirImp()">Imprimir…</button>
+    <button class="btn sec" onclick="marcarPonto()" title="Guardar a escala de agora com um nome, para poder voltar">★ Guardar ponto</button>
     <button class="btn sec" onclick="copiarWhats()">WhatsApp</button>
   </div>
   <div class="linha" id="barra-setores" style="margin:10px 0 0;flex-wrap:wrap;gap:6px"></div>
@@ -753,6 +764,20 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
       <button class="btn sec" onclick="zerar()">Apagar tudo</button>
     </div>
     <p style="font-size:12px;color:var(--fraco)">Os dados ficam só neste navegador. Baixe o backup antes de trocar de aparelho.</p>
+  </div>
+  <div class="card" id="box-versoes"><h3>Versões <span class="tag">pontos de retorno</span></h3>
+    <p style="font-size:12px;color:var(--fraco);margin-bottom:11px">Este app grava sozinho a cada clique, então não existe rascunho. Guarde a escala com um nome <b>antes</b> de testar um cenário: aí dá para experimentar à vontade e voltar.</p>
+    <form class="linha" style="margin-bottom:4px" onsubmit="salvarVersaoEsc(event)">
+      <input id="vs-nome" maxlength="80" placeholder="Nome da versão (ex.: antes do 5x2)" style="flex:1 1 260px">
+      <button class="btn vd" type="submit">Guardar a escala de agora</button>
+    </form>
+    <div id="vs-lista"><p class="vz">Carregando…</p></div>
+
+    <div class="vs-sep"></div>
+    <h3 style="font-size:12.5px">Histórico automático <span class="tag">toda gravação</span></h3>
+    <p style="font-size:12px;color:var(--fraco);margin-bottom:9px">O banco já guardava isto sozinho e nunca teve tela. É daqui que saiu a escala do Salão quando o botão de copiar mês apagou tudo.</p>
+    <div id="vs-hist"><p class="vz">Carregando…</p></div>
+    <div id="vs-mais" hidden style="margin-top:8px"><button class="btn sec mini" onclick="listarHistoricoEsc(true)">Ver mais antigas</button></div>
   </div>
   <div class="card"><h3>Cópias automáticas <span class="tag">rede de segurança</span></h3>
     <p style="font-size:12px;color:var(--fraco);margin-bottom:11px">O app guarda sozinho uma cópia de como os dados estavam ao abrir cada sessão e uma por dia. Se algo sumir, restaure aqui.</p>
@@ -2412,6 +2437,9 @@ function irPara(p){
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.p===p));
   document.querySelectorAll('.painel').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
   window.scrollTo(0,0);renderTudo();
+  /* as duas listas batem no banco: só busco quando ele abre Ajustes, não a
+     cada desenho de tela */
+  if(p==='ajustes'&&NUVEM!=='desligada'){listarVersoesEsc();listarHistoricoEsc();}
 }
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>irPara(b.dataset.p));
 
@@ -4912,6 +4940,193 @@ function restaurarBak(k){
   try{localStorage.setItem('abs_bak_antes_restauro',localStorage.getItem('abs_escalas_v1')||'');}catch(e){}
   try{localStorage.setItem('abs_escalas_v1',v);TRAVA_SALVAR=false;D=carregar();renderTudo();alert('Cópia restaurada.');}
   catch(e){alert('Não consegui restaurar.');}
+}
+
+/* ============ Versões nomeadas da escala ============
+   A ideia é dele, já feita no Painel da Fábrica: antes de testar um cenário,
+   guardar a situação com um nome. Aqui faz ainda mais falta, porque o app de
+   escala grava sozinho a cada clique — não existe rascunho, então hoje não há
+   como experimentar e voltar atrás.
+
+   Duas listas na mesma tela:
+   · as versões que ele nomeia de propósito ("antes do 5x2", "cenário Habib's")
+   · o histórico automático, que já existia no banco com centenas de linhas e
+     nunca teve tela. Foi dele que eu tirei a escala do Salão quando o botão de
+     copiar mês apagou tudo — com esta tela, ele faz isso sozinho. */
+
+let VERSOES=[], HISTORICO=[], histPag=0;
+const brDataHora=v=>{try{return new Date(v).toLocaleString('pt-BR',
+  {day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});}catch(e){return String(v||'');}};
+
+const contaTurnos=p=>{
+  let n=0; const m=p?.escalaMes||{};
+  for(const ym in m) for(const cid in m[ym])
+    for(const d in m[ym][cid]){const v=m[ym][cid][d]; if(v&&v!=='F'&&v!=='FER')n++;}
+  return n;
+};
+const mesesDe=p=>Object.keys(p?.escalaMes||{}).sort();
+function resumoPayload(p){
+  const ms=mesesDe(p), n=(p?.colaboradores||[]).length;
+  return `${n} pessoa(s) · ${contaTurnos(p)} turnos · ${ms.length} mês(es)`
+    + (ms.length?` (${rotMesDe(ms[0]).split(' ')[0].slice(0,3)}–${rotMesDe(ms[ms.length-1]).split(' ')[0].slice(0,3)})`:'');
+}
+/* o que mudou de uma versão para a seguinte — é isso que torna a lista útil:
+   "jan: 191 → 0 turnos" conta a história que um carimbo de data não conta */
+function resumoDif(velho,novo){
+  if(!velho||!novo)return '';
+  const d=[], mv=velho.escalaMes||{}, mn=novo.escalaMes||{};
+  const porMes=p=>{const o={}; const m=p?.escalaMes||{};
+    for(const ym in m){let n=0;
+      for(const cid in m[ym])for(const k in m[ym][cid]){const v=m[ym][cid][k];if(v&&v!=='F'&&v!=='FER')n++;}
+      o[ym]=n;} return o;};
+  const a=porMes(velho), b=porMes(novo);
+  for(const ym of [...new Set([...Object.keys(a),...Object.keys(b)])].sort())
+    if((a[ym]||0)!==(b[ym]||0))
+      d.push(`${rotMesDe(ym).split(' ')[0].slice(0,3).toLowerCase()} ${a[ym]||0}→${b[ym]||0}`);
+  const pv=(velho.colaboradores||[]).length, pn=(novo.colaboradores||[]).length;
+  if(pv!==pn)d.push(`${pv}→${pn} pessoas`);
+  const sv=(velho.setores||[]).length, sn=(novo.setores||[]).length;
+  if(sv!==sn)d.push(`${sv}→${sn} setores`);
+  if(JSON.stringify(velho.cfg||{})!==JSON.stringify(novo.cfg||{}))d.push('ajustes');
+  if(!d.length)return 'mudança pequena';
+  return d.slice(0,4).join(' · ')+(d.length>4?` e mais ${d.length-4}`:'');
+}
+
+async function salvarVersaoEsc(ev){
+  if(ev)ev.preventDefault();
+  const i=document.getElementById('vs-nome'); if(!i)return;
+  const nome=(i.value||'').trim();
+  if(!nome){i.focus();return;}
+  if(NUVEM==='desligada'){alert('Entre na sua conta para guardar versões na nuvem.');return;}
+  try{
+    await apiSB('/rest/v1/escala_versoes',{method:'POST',
+      headers:{'Prefer':'return=minimal'},
+      body:JSON.stringify({unidade_id:UNIDADE,nome:nome.slice(0,80),payload:D,criado_por:QUEM})});
+    i.value='';
+    logar('Versão guardada: '+nome);
+    await listarVersoesEsc();
+  }catch(e){alert('Não consegui guardar a versão: '+(e.message||e));}
+}
+async function listarVersoesEsc(){
+  const ul=document.getElementById('vs-lista'); if(!ul)return;
+  ul.innerHTML='<p class="vz">Carregando…</p>';
+  try{
+    VERSOES=await apiSB('/rest/v1/escala_versoes?unidade_id=eq.'+UNIDADE
+      +'&select=id,nome,criado_em,criado_por,payload&order=criado_em.desc&limit=40')||[];
+  }catch(e){ul.innerHTML='<p class="vz">Não consegui carregar as versões.</p>';return;}
+  if(!VERSOES.length){
+    ul.innerHTML='<p class="vz">Nenhuma ainda. Guarde a escala de agora antes de testar um cenário — é o que te deixa voltar.</p>';
+    return;
+  }
+  ul.innerHTML=VERSOES.map(v=>`<div class="vs-l">
+    <div class="vs-i"><b>${esc(v.nome)}</b>
+      <span>${brDataHora(v.criado_em)} · ${esc(resumoPayload(v.payload))}${v.criado_por?' · '+esc(v.criado_por):''}</span></div>
+    <button class="btn sec mini" onclick="carregarVersaoEsc(${v.id})">Carregar</button>
+    <button class="btn sec mini" onclick="excluirVersaoEsc(${v.id})" title="Excluir">✕</button></div>`).join('');
+}
+function carregarVersaoEsc(id){
+  const v=VERSOES.find(x=>x.id===id); if(!v)return;
+  aplicarPayload(v.payload,'a versão "'+v.nome+'"');
+}
+async function excluirVersaoEsc(id){
+  const v=VERSOES.find(x=>x.id===id); if(!v)return;
+  if(!confirm('Excluir a versão "'+v.nome+'"?\n\nA escala não muda — some só este ponto de retorno.'))return;
+  try{
+    await apiSB('/rest/v1/escala_versoes?id=eq.'+id,{method:'DELETE'});
+    await listarVersoesEsc();
+  }catch(e){alert('Não consegui excluir: '+(e.message||e));}
+}
+
+async function listarHistoricoEsc(mais){
+  const ul=document.getElementById('vs-hist'); if(!ul)return;
+  if(mais)histPag++; else {histPag=0;ul.innerHTML='<p class="vz">Carregando…</p>';}
+  const n=(histPag+1)*10;
+  try{
+    HISTORICO=await apiSB('/rest/v1/escala_historico?unidade_id=eq.'+UNIDADE
+      +'&select=id,em,updated_by,payload&order=em.desc&limit='+(n+1))||[];
+  }catch(e){ul.innerHTML='<p class="vz">Não consegui carregar o histórico.</p>';return;}
+  const temMais=HISTORICO.length>n; HISTORICO=HISTORICO.slice(0,n);
+  const bt=document.getElementById('vs-mais'); if(bt)bt.hidden=!temMais;
+  if(!HISTORICO.length){ul.innerHTML='<p class="vz">Sem histórico ainda.</p>';return;}
+  /* cada linha é como a escala ESTAVA antes daquela gravação, então o que
+     mudou se lê comparando com a linha de cima (ou com a escala de agora) */
+  ul.innerHTML=HISTORICO.map((h,i)=>{
+    const depois = i===0 ? D : HISTORICO[i-1].payload;
+    const dif=resumoDif(h.payload,depois);
+    return `<div class="vs-l">
+      <div class="vs-i"><b>Como estava até ${brDataHora(h.em)}</b>
+        <span>${esc(resumoPayload(h.payload))}${h.updated_by?' · '+esc(h.updated_by):''}</span>
+        ${dif?`<span class="vs-d">mudou depois: ${esc(dif)}</span>`:''}</div>
+      <button class="btn sec mini" onclick="carregarHistEsc(${h.id})">Carregar</button>
+      <button class="btn sec mini" onclick="nomearHistEsc(${h.id})" title="Guardar como versão nomeada">★</button></div>`;
+  }).join('');
+}
+function carregarHistEsc(id){
+  const h=HISTORICO.find(x=>x.id===id); if(!h)return;
+  aplicarPayload(h.payload,'a escala como estava até '+brDataHora(h.em));
+}
+async function nomearHistEsc(id){
+  const h=HISTORICO.find(x=>x.id===id); if(!h)return;
+  const nome=prompt('Nome para guardar este ponto entre as suas versões:','Como estava em '+brDataHora(h.em));
+  if(!nome||!nome.trim())return;
+  try{
+    await apiSB('/rest/v1/escala_versoes',{method:'POST',headers:{'Prefer':'return=minimal'},
+      body:JSON.stringify({unidade_id:UNIDADE,nome:nome.trim().slice(0,80),payload:h.payload,criado_por:QUEM})});
+    await listarVersoesEsc();
+    alert('Guardado nas suas versões.');
+  }catch(e){alert('Não consegui guardar: '+(e.message||e));}
+}
+
+/* O caminho de volta. Aqui não dá para "abrir como rascunho" como na fábrica,
+   porque este app grava sozinho — então eu digo com todas as letras o que vai
+   mudar, item por item, antes de trocar. */
+function aplicarPayload(p,oque){
+  if(!p||!p.colaboradores){alert('Versão vazia ou corrompida — não vou trocar nada.');return;}
+  const dif=resumoDif(D,p);
+  const aviso='Trocar a escala atual por '+oque+'?\n\n'
+    +'AGORA:  '+resumoPayload(D)+'\n'
+    +'VIRA:   '+resumoPayload(p)+'\n\n'
+    +(dif&&dif!=='mudança pequena'?'Muda: '+dif+'\n\n':'')
+    +'Isto substitui todos os meses, não só o que está na tela.\n'
+    +'A escala de agora continua recuperável: ela entra no histórico automático.';
+  if(!confirm(aviso))return;
+  /* mesmo caminho do "Restaurar backup": passo pelo carregar(), que roda as
+     migrações todas. Trocar o D na mão deixaria de fora os ajustes que versões
+     antigas não tinham (semDom, maxConsec, cores de turno) e o app abriria
+     torto sem avisar. */
+  let antes=null;
+  try{antes=localStorage.getItem('abs_escalas_v1');}catch(e){}
+  try{
+    if(antes)localStorage.setItem('abs_bak_antes_versao',antes);
+    localStorage.setItem('abs_escalas_v1',JSON.stringify(p));
+    TRAVA_SALVAR=false;
+    D=carregar();
+  }catch(e){
+    try{if(antes)localStorage.setItem('abs_escalas_v1',antes);}catch(_){}
+    alert('Não consegui trocar: '+(e.message||e)+'\nNada foi alterado.');
+    return;
+  }
+  salvar(); renderTudo();
+  listarVersoesEsc(); listarHistoricoEsc();
+  alert('Pronto. A escala agora é '+oque+'.\n\nSe não era isso, o histórico automático tem a anterior.');
+}
+
+/* atalho da aba Escala: guardar um ponto de retorno sem sair de onde ele está */
+function marcarPonto(){
+  if(NUVEM==='desligada'){alert('Entre na sua conta para guardar versões na nuvem.');return;}
+  const sug=rotMes()+' — antes de mexer';
+  const nome=prompt('Guardar a escala de agora com que nome?\n\nServe de ponto de retorno: experimente à vontade depois.',sug);
+  if(!nome||!nome.trim())return;
+  const i=document.getElementById('vs-nome');
+  if(i){i.value=nome.trim(); salvarVersaoEsc(); }
+  else{
+    apiSB('/rest/v1/escala_versoes',{method:'POST',headers:{'Prefer':'return=minimal'},
+      body:JSON.stringify({unidade_id:UNIDADE,nome:nome.trim().slice(0,80),payload:D,criado_por:QUEM})})
+      .then(()=>alert('Ponto guardado: "'+nome.trim()+'".\n\nPode experimentar — em Ajustes › Versões você volta a este ponto.'))
+      .catch(e=>alert('Não consegui guardar: '+(e.message||e)));
+    return;
+  }
+  alert('Ponto guardado: "'+nome.trim()+'".\n\nPode experimentar — em Ajustes › Versões você volta a este ponto.');
 }
 
 /* ============ backup ============ */
