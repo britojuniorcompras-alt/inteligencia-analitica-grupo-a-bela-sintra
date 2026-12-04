@@ -300,6 +300,8 @@ body.tem-rodape{padding-bottom:64px}
 .cons-g.fg{border-left-color:var(--azul-claro)}
 .cons-g.fg .cons-t{color:var(--azul-claro)}
 .cons-g.fg .cons-m{color:var(--fraco)}
+.prev-cob{border-left:4px solid var(--azul);background:#fbfdfe;margin-top:-6px}
+@media print{.prev-cob{display:none!important}}
 .pl-fer{font-size:11.5px;color:var(--terracota);margin:0 0 8px}
 .pl-plan{font-size:11px;color:var(--azul);background:var(--azul-suave);border-radius:7px;
   padding:5px 9px;margin:0 0 9px;line-height:1.35}
@@ -4908,10 +4910,154 @@ function salvarAfastamento(){
 }
 
 /* ============ COBERTURA ============ */
+/* ============ Ler a cobertura da escala ============
+   Ideia dele: a necessidade digitada é um palpite; a escala que a casa roda
+   há meses é o que ela de fato usa. Então leio os meses montados e proponho
+   a necessidade a partir deles.
+
+   Uso a MEDIANA, não a média: um domingo de Natal com gente a mais, ou um dia
+   que ficou pela metade, puxariam a média e virariam régua. A mediana ignora
+   esses extremos. Mostro também o menor e o maior para ele ver a variação
+   antes de aceitar.
+
+   Nada é aplicado sozinho: ele vê atual x proposto e decide. */
+
+function mesesComEscala(sid){
+  const out=[];
+  for(const ym in (D.escalaMes||{})){
+    const n=EQ().filter(c=>c.setorId===sid)
+      .reduce((a,c)=>a+Object.values(D.escalaMes[ym][c.id]||{})
+        .filter(v=>v&&v!=='F'&&v!=='FER'&&!ehAfast(v)).length,0);
+    if(n>0)out.push({ym,turnos:n});
+  }
+  return out.sort((a,b)=>a.ym<b.ym?-1:1);
+}
+const mediana=a=>{
+  if(!a.length)return 0;
+  const s=a.slice().sort((x,y)=>x-y), m=s.length>>1;
+  return s.length%2 ? s[m] : Math.round((s[m-1]+s[m])/2);
+};
+
+/* Para cada dia da semana e turno: quantos do piso estavam escalados nos dias
+   já montados. Dias em branco não entram — um mês pela metade não é régua. */
+function lerDaEscala(sid){
+  const meses=mesesComEscala(sid), turnos=turnosDoSetor(sid);
+  const time=EQ().filter(c=>c.setorId===sid&&c.contaCob!==false);
+  const amostras={};
+  turnos.forEach(t=>{for(let w=0;w<7;w++)amostras[w+'|'+t.id]=[];});
+  let diasLidos=0;
+  meses.forEach(m=>{
+    const [A,M]=m.ym.split('-').map(Number);
+    const nd=new Date(A,M,0).getDate();
+    for(let d=1;d<=nd;d++){
+      /* O dia só conta se alguém está TRABALHANDO nele. Checar "tem algum
+         valor" não bastava: um mês gerado ou copiado vem todo em folga, o dia
+         parecia montado e entrava na conta como zero pessoas. Num teste com
+         dados pela metade isso propôs baixar a segunda de 8 para 1. */
+      const trabalhando=time.filter(c=>{
+        const v=(D.escalaMes[m.ym]?.[c.id]||{})[d];
+        return v&&v!=='F'&&v!=='FER'&&!ehAfast(v);
+      }).length;
+      if(!trabalhando)continue;
+      diasLidos++;
+      const w=new Date(A,M-1,d).getDay(); const wi=(w+6)%7;   /* 0=Seg … 6=Dom */
+      turnos.forEach(t=>{
+        const n=time.filter(c=>(D.escalaMes[m.ym]?.[c.id]||{})[d]===t.id).length;
+        amostras[wi+'|'+t.id].push(n);
+      });
+    }
+  });
+  const prop={};
+  turnos.forEach(t=>{for(let w=0;w<7;w++){
+    const a=amostras[w+'|'+t.id];
+    prop[w+'|'+t.id]={
+      n:a.length, med:mediana(a),
+      min:a.length?Math.min(...a):0, max:a.length?Math.max(...a):0,
+      atual:getDem(sid,w,t.id)
+    };
+  }});
+  return {sid,meses,turnos,prop,diasLidos,time:time.length};
+}
+
+let PREVIA_COB=null;
+function previaCobertura(sid){
+  PREVIA_COB = (PREVIA_COB&&PREVIA_COB.sid===sid) ? null : lerDaEscala(sid);
+  renderDem();
+  if(PREVIA_COB){
+    const el=document.getElementById('prev-'+sid);
+    if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'});
+  }
+}
+function aplicarCobertura(sid){
+  const L=PREVIA_COB; if(!L||L.sid!==sid)return;
+  const st=D.setores.find(s=>s.id===sid);
+  const mudam=[];
+  L.turnos.forEach(t=>{for(let w=0;w<7;w++){
+    const p=L.prop[w+'|'+t.id];
+    if(p.n&&p.med!==p.atual)mudam.push(`${DIAS[w]} · ${t.nome}: ${p.atual} → ${p.med}`);
+  }});
+  if(!mudam.length){alert('A necessidade já está igual ao que a escala mostra.');return;}
+  /* amostra curta ou muito instável: ele precisa saber antes de trocar a régua */
+  const fracos=[];
+  L.turnos.forEach(t=>{for(let w=0;w<7;w++){
+    const p=L.prop[w+'|'+t.id];
+    if(!p.n)continue;
+    if(p.n<3)fracos.push(`${DIAS[w]} · ${t.nome}: só ${p.n} dia(s) de amostra`);
+    else if(p.max-p.min>=4)fracos.push(`${DIAS[w]} · ${t.nome}: varia de ${p.min} a ${p.max}`);
+  }});
+  if(!confirm(`Trocar a necessidade de ${st.nome} pelo que a escala mostra?\n\n`
+    +mudam.slice(0,12).join('\n')+(mudam.length>12?`\n… e mais ${mudam.length-12}`:'')
+    +(fracos.length?`\n\nATENÇÃO, estes números são pouco firmes:\n`+fracos.slice(0,6).join('\n')
+      +(fracos.length>6?`\n… e mais ${fracos.length-6}`:''):'')
+    +`\n\nIsto muda a régua do app: furos, sugestões e o plano do mês passam a medir por estes números.`))return;
+  L.turnos.forEach(t=>{for(let w=0;w<7;w++){
+    const p=L.prop[w+'|'+t.id];
+    if(p.n){D.demanda[sid]=D.demanda[sid]||{};D.demanda[sid][w]=D.demanda[sid][w]||{};
+      D.demanda[sid][w][t.id]=p.med;}
+  }});
+  logar(`Cobertura de ${st.nome} lida da escala (${L.diasLidos} dias)`);
+  PREVIA_COB=null; PLANO=null; salvar(); renderTudo();
+}
+
+function blocoPrevia(L){
+  const st=D.setores.find(s=>s.id===L.sid);
+  if(!L.diasLidos)
+    return `<div class="card prev-cob" id="prev-${L.sid}"><p style="margin:0;font-size:13px">
+      Ainda não há escala montada em <b>${esc(st.nome)}</b> para ler. Monte um mês e volte aqui.</p></div>`;
+  let h=`<div class="card prev-cob" id="prev-${L.sid}">
+    <h3>O que a escala mostra <span class="tag">${L.diasLidos} dias lidos</span></h3>
+    <p class="sub" style="margin-bottom:10px">Mediana dos dias já montados em ${L.meses.map(m=>esc(rotMesDe(m.ym))).join(', ')}.
+      Conto só quem entra na cobertura (${L.time} pessoa(s)). Entre parênteses, o menor e o maior que já aconteceu.</p>
+    <div class="rolar"><table><thead><tr><th>Turno</th>${DC.map(d=>`<th style="text-align:center">${d}</th>`).join('')}</tr></thead><tbody>`;
+  L.turnos.forEach(t=>{
+    h+=`<tr><td><b>${esc(t.nome)}</b></td>`;
+    for(let w=0;w<7;w++){
+      const p=L.prop[w+'|'+t.id];
+      const dif=p.n?p.med-p.atual:0;
+      const cor=!p.n?'var(--fraco)':(dif>0?'var(--verde)':(dif<0?'var(--terracota)':'var(--texto)'));
+      h+=`<td style="text-align:center;font-size:12px;line-height:1.3">
+        ${p.n?`<b style="color:${cor};font-size:15px">${p.med}</b>
+          ${dif?`<br><span style="font-size:10px;color:${cor}">hoje ${p.atual}</span>`:''}
+          <br><span style="font-size:10px;color:var(--fraco)">${p.min}–${p.max}</span>`
+         :'<span style="color:var(--fraco)">—</span>'}</td>`;
+    }
+    h+='</tr>';
+  });
+  h+=`</tbody></table></div>
+    <div class="linha" style="margin-top:12px">
+      <button class="btn vd" onclick="aplicarCobertura('${L.sid}')">Usar estes números</button>
+      <button class="btn sec" onclick="previaCobertura('${L.sid}')">Fechar</button>
+      <span style="font-size:11.5px;color:var(--fraco)">Verde: a escala usa mais gente do que a necessidade diz. Laranja: usa menos.</span>
+    </div></div>`;
+  return h;
+}
+
 function renderDem(){
   document.getElementById('blocos-dem').innerHTML=D.setores.map(s=>{
     const n=D.colaboradores.filter(c=>c.setorId===s.id).length;
-    let h=`<div class="card"><h3><span class="ponto" style="background:${s.cor}"></span>${esc(s.nome)} <span class="tag">${n} na equipe</span></h3>
+    const temEsc=mesesComEscala(s.id).length;
+    let h=`<div class="card"><h3><span class="ponto" style="background:${s.cor}"></span>${esc(s.nome)} <span class="tag">${n} na equipe</span>
+      ${temEsc?`<button class="btn sec mini" style="float:right" onclick="previaCobertura('${s.id}')">${PREVIA_COB&&PREVIA_COB.sid===s.id?'Fechar':'Ler da escala'}</button>`:''}</h3>
       <div class="rolar"><table><thead><tr><th>Turno</th>${DC.map(d=>`<th style="text-align:center">${d}</th>`).join('')}<th style="text-align:center">h/sem</th></tr></thead><tbody>`;
     let tot=0;
     turnosDoSetor(s.id).forEach(t=>{
@@ -4925,6 +5071,7 @@ function renderDem(){
     const dif=tot-cap;
     h+=`</tbody></table></div><p style="margin-top:9px;font-size:13px">Necessidade <b>${h1(tot)}h/semana</b> · capacidade da equipe <b>${h1(cap)}h</b> ·
       <b class="${dif<=0.5?'ok':(dif<D.cfg.jornada?'alerta':'ruim')}">${dif<=0.5?'cabe na equipe atual':'faltam '+h1(dif)+'h ('+h1(dif/D.cfg.jornada)+' pessoa)'}</b></p></div>`;
+    if(PREVIA_COB&&PREVIA_COB.sid===s.id)h+=blocoPrevia(PREVIA_COB);
     return h;
   }).join('');
 }
