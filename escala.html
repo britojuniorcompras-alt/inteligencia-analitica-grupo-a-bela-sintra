@@ -460,7 +460,11 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   /* o alargamento é coisa de tela: no papel a largura é a da folha */
   #p-escala{width:auto!important;margin-left:0!important}
   #grade th:first-child,#grade td:first-child{min-width:0!important}
-  #grade td:first-child b,#grade td:first-child span{max-width:none!important;white-space:normal!important}
+  /* O nome em uma linha só. Era ele que inflava a folha: deixado quebrar,
+     chegava a 6 linhas na letra gigante e a linha da grade ia a 448px — a
+     letra da escala ficava perdida no meio de um quadrado vazio. Em uma linha
+     a altura da linha passa a ser a da letra, que é o que se lê de longe. */
+  #grade td:first-child b,#grade td:first-child span{max-width:none!important;white-space:nowrap!important}
   #cabimp{display:block;margin-bottom:6px;padding-bottom:4px;border-bottom:2px solid #1b4965}
   #cabimp b{font-size:13px;color:#1b4965}
   #cabimp span{float:right;font-size:9px;color:#555}
@@ -481,13 +485,25 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   tr{break-inside:avoid}th,td{padding:1px 2px!important;border:1px solid #c9d4db}
   th[style*=sticky],td[style*=sticky]{position:static!important}
   .cel{padding:0!important}
-  .cel button{width:100%;min-height:12px;border:none;border-radius:0;font-size:7px;padding:1px 0;display:block}
+  /* A letra da célula é o que ele realmente lê no mural: é ela que diz se
+     folga ou trabalha. Antes era 7px, a MENOR coisa da folha (a legenda era 9).
+     O zoom crescia tudo junto, mas a linha engorda mais rápido que a letra
+     porque o nome passa a quebrar em 2 ou 3 linhas — então em 250% sobrava um
+     quadrado de 77px com uma letra de 17px dentro. Agora a letra tem a escala
+     dela (--cf), sempre maior que o resto, e ocupa a altura da linha. */
+  .cel button{width:100%;min-height:12px;border:none;border-radius:0;
+    font-size:var(--cf,10px);font-weight:800;padding:1px 0;
+    height:100%;display:flex;align-items:center;justify-content:center}
+  body{--cf:10px;--cn:9px}
   /* o tamanho escolhido na tela não vale no papel: lá a largura é a da folha.
      Preciso do !important porque o seletor da tela começa com #grade e ganharia. */
   #grade.g-m .cel button,#grade.g-g .cel button{
-    width:100%!important;height:auto!important;min-height:12px!important;font-size:7px!important;border-radius:0!important}
-  #grade.g-m th,#grade.g-g th{font-size:7px!important;padding:2px 1px!important}
-  #grade.g-m td:first-child b,#grade.g-g td:first-child b{font-size:7px!important}
+    width:100%!important;height:100%!important;min-height:12px!important;
+    font-size:var(--cf,10px)!important;border-radius:0!important}
+  #grade.g-m th,#grade.g-g th{font-size:var(--cn,9px)!important;padding:2px 1px!important}
+  #grade.g-m td:first-child b,#grade.g-g td:first-child b{font-size:var(--cn,9px)!important}
+  #grade th{font-size:var(--cn,9px)}
+  #grade td:first-child b{font-size:var(--cn,9px)}
   .cel button.man{border-bottom:2px solid #c1663f!important}
   td.ativa,th.ativa,td.hoje-col,th.hoje-col{background-color:transparent!important;border-bottom-width:1px!important}
   #box-cob{display:none!important}
@@ -497,7 +513,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
 
   /* A4 em pé: a grade do mês não cabe, então sai só a parte legível */
   body.imp-pe table{font-size:7px}
-  body.imp-pe .cel button{min-height:10px;font-size:6px}
+  body.imp-pe .cel button{min-height:10px;font-size:calc(var(--cf,10px) * .8)}
   body.imp-pe .grade.g2{grid-template-columns:repeat(2,1fr)!important}
 
   /* Celular: uma pessoa por bloco, letra grande, leitura no telefone */
@@ -505,17 +521,20 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
      porque ele reflui a página inteira — tabela, cabeçalho e cartões juntos —
      e o navegador recalcula a quebra de página sozinho. Com transform:scale a
      paginação quebraria e o conteúdo sairia cortado. */
-  body.impz-85{zoom:.85}
-  body.impz-115{zoom:1.15}
-  body.impz-130{zoom:1.3}
+  /* Duas escalas somadas: o zoom cresce a folha toda e --cf/--cn crescem a
+     letra da célula e os nomes POR CIMA dele, porque é o que se lê de longe.
+     Os números abaixo são antes do zoom; o efetivo é o produto dos dois. */
+  body.impz-85 {zoom:.85 ;--cf:8px ;--cn:7px}
+  body.impz-115{zoom:1.15;--cf:11px;--cn:9px}
+  body.impz-130{zoom:1.3 ;--cf:12px;--cn:10px}
   /* Faltavam estes: o seletor oferecia só até 130 e, pior, qualquer valor
      acima saía igual a 100 porque a regra não existia. Com 31 colunas a
      grade ainda sai inteira em A4 deitada; acima de 150 o papel maior ou a
      quinzena resolvem, e o painel avisa. */
-  body.impz-150{zoom:1.5}
-  body.impz-175{zoom:1.75}
-  body.impz-200{zoom:2}
-  body.impz-250{zoom:2.5}
+  body.impz-150{zoom:1.5 ;--cf:13px;--cn:10px}
+  body.impz-175{zoom:1.75;--cf:14px;--cn:11px}
+  body.impz-200{zoom:2   ;--cf:15px;--cn:11px}
+  body.impz-250{zoom:2.5 ;--cf:16px;--cn:12px}
   /* Meio mês por folha. A coluna 1 é o nome e a 2 em diante são os dias, uma
      por dia, então o dia D é a coluna D+1. As últimas quatro (horas, folgas,
      seq, dom) ficam nas duas metades. As linhas .sep separam setores e usam
