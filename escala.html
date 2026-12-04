@@ -746,6 +746,8 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
     <button class="btn sec" onclick="window.print()">Imprimir</button>
   </div>
   <div class="card"><h3>Resumo por pessoa</h3><div class="rolar"><div id="tab-fech"></div></div></div>
+  <div class="card"><h3>Caixinha do mês <span class="tag" id="tag-cxx">rateio por dias trabalhados</span></h3>
+    <div id="box-caixinha"></div></div>
   <div class="card"><h3>Banco de horas <span class="tag">acumulado até o mês aberto</span></h3>
     <div class="rolar"><div id="tab-banco"></div></div></div>
   <div class="card nao-imp"><h3>Histórico de alterações</h3><div id="tab-hist"></div></div>
@@ -780,6 +782,12 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
       <div><label>Máx. afastados por setor</label><input type="number" id="c-fer" step="1" onchange="salvarCfg()"></div>
       <div><label>Folga no domingo a cada (semanas)</label><input type="number" id="c-sd" min="1" step="1" onchange="salvarCfg()"></div>
       <div><label>Idem, para mulheres</label><input type="number" id="c-sdf" min="1" step="1" onchange="salvarCfg()"></div>
+      <div><label>Setor que recebe a caixinha</label><select id="c-cxs" onchange="salvarCfg()"></select></div>
+      <div><label>Regime tributário</label><select id="c-reg" onchange="salvarCfg()">
+        <option value="presumido">Lucro Presumido — retenção até 33%</option>
+        <option value="real">Lucro Real — retenção até 33%</option>
+        <option value="simples">Simples Nacional — retenção até 20%</option>
+      </select></div>
     </div>
     <p style="margin-top:10px;font-size:12px;color:var(--fraco)">
       <b>Máx. dias seguidos:</b> a Portaria MTE 2.041/2026 (art. 4º) veda trabalhar mais de <b>5 dias seguidos</b>.
@@ -934,6 +942,10 @@ function aplicarTema(id,recolorir){
 
 const PADRAO={
   cfg:{jornada:42,folgasMin:2,custoHora:16,maxConsec:5,maxFerias:1,feriadoComoDomingo:true,tema:'sintra',
+       /* caixinha: taxa cobrada do cliente, retencao da casa (art. 457 §6º,
+          comeca em zero ate a clausula da convencao ser confirmada), regime
+          tributario (define o teto da retencao) e o setor que participa */
+       taxaServico:13, retencao:0, regime:'presumido', setorCaixinha:'s1',
        semDom:4, semDomF:2, tetoExperiencia:90, janelaPrazos:90,
        gradeTam:'compacto', gradeCor:'suave', gradeOrdem:'cadastro', pincelPos:'grade'},
   setores:[
@@ -953,6 +965,10 @@ const PADRAO={
   ],
   colaboradores:[], demanda:{}, escalaMes:{}, manuais:{}, faltas:{},
   afastamentos:[], feriados:[], modelos:[], historico:[], ajustesBanco:[],
+  /* por mes: {faturamento, total} da taxa de servico. Mora aqui dentro, que e
+     o que vai para o Supabase com a protecao por unidade — nunca no arquivo
+     publico do GitHub. */
+  caixinha:{},
   /* sugestões que a pessoa mandou calar: o app insiste, ela já decidiu */
   sugOcultas:{}
 };
@@ -1004,6 +1020,21 @@ function carregar(){
     if(o.cfg.maxConsec===6)o.cfg.maxConsec=5;         /* art. 4º: não mais que 5 dias seguidos */
     if(o.cfg.semDomF===undefined)o.cfg.semDomF=2;    /* art. 386 da CLT */
     if(o.cfg.feriadoComoDomingo===undefined)o.cfg.feriadoComoDomingo=true;
+  }catch(e){}
+  /* caixinha: base nova. Quem ja usava o app nao tem nada disso gravado, entao
+     entra com o padrao da casa e retencao zero — reter sem a clausula da
+     convencao seria supor por ele (CLT art. 457 §6º). O setor do rateio so e
+     chutado quando existe um setor com cara de salao; senao fica vazio e a
+     tela pede que ele escolha. */
+  try{
+    if(!o.caixinha||typeof o.caixinha!=='object')o.caixinha={};
+    if(o.cfg.taxaServico===undefined)o.cfg.taxaServico=13;
+    if(o.cfg.retencao===undefined)o.cfg.retencao=0;
+    if(!o.cfg.regime)o.cfg.regime='presumido';
+    if(o.cfg.setorCaixinha===undefined){
+      const sal=(o.setores||[]).find(st=>/sal[aã]o/i.test(st.nome||''));
+      o.cfg.setorCaixinha=sal?sal.id:'';
+    }
   }catch(e){}
   (o.turnos||[]).forEach((t,i)=>{try{
     if(t.intervalo===undefined)t.intervalo=Math.max(0,+(presenca(t)-(+t.horas||0)).toFixed(2));
@@ -5159,6 +5190,102 @@ function renderDiag(){
     </tbody></table></div>`;
 }
 
+/* ============ CAIXINHA (taxa de serviço) ============
+   Regra da casa, nas palavras dele: "o salário vem de uma porcentagem da
+   caixinha (13%) e um valor fixo que é o base da categoria", e "só funciona
+   no salão". O rateio é por dias trabalhados.
+
+   O que a lei manda (CLT art. 457, red. da Lei 13.419/2017):
+   - §4º: a gorjeta NÃO é receita do empregador. Então ela nunca entra no
+     custo da casa — é dinheiro do cliente a caminho do funcionário. Por isso
+     o app calcula duas coisas separadas: custo da casa e renda da pessoa.
+   - §4º e §5º: os critérios de rateio saem da convenção ou acordo coletivo;
+     sem norma coletiva, de assembleia dos trabalhadores. Por isso tudo aqui
+     é configurável, e o padrão não inventa nada.
+   - §6º: a casa pode reter parte da arrecadação para custear os encargos
+     sociais, previdenciários e trabalhistas — até 20% no Simples e até 33%
+     fora dele (Lucro Real/Presumido) — e só mediante previsão em convenção
+     ou acordo coletivo. A retenção começa em ZERO: enquanto ele não
+     confirmar a cláusula com o financeiro, reter seria supor.
+   - A gorjeta integra a remuneração, mas não é base de aviso-prévio,
+     adicional noturno, hora extra nem RSR. Guardado para quando entrarem as
+     extras: a caixinha não infla a base delas. */
+
+const TETO_RETENCAO={simples:20, presumido:33, real:33};
+function tetoRetencao(){ return TETO_RETENCAO[D.cfg.regime||'presumido'] ?? 33; }
+
+/* Dias em que a pessoa efetivamente trabalhou no mês aberto. Folga, férias e
+   afastamento não contam, e falta lançada também não — quem não veio não
+   gerou serviço. É esta a régua do rateio. */
+function diasTrabalhados(cid,ym){
+  const guarda=mesAtivo; if(ym)mesAtivo=ym;
+  let n=0;
+  for(let d=1;d<=nDias();d++){
+    const v=getE(cid,d);
+    if(faltou(cid,d))continue;
+    if(!v||v==='F'||v==='FER'||ehAfast(v))continue;
+    n++;
+  }
+  mesAtivo=guarda; return n;
+}
+
+/* Quem participa do rateio: o setor configurado (o salão), todo mundo que
+   trabalhou ao menos um dia nele. Inclui quem veio de outra unidade pelos
+   dias que fez aqui — trabalhou, gerou serviço, tem direito à fatia. */
+function timeCaixinha(ym){
+  const sid=D.cfg.setorCaixinha;
+  if(!sid)return [];
+  return D.colaboradores
+    .filter(c=>c.setorId===sid&&c.naEscala!==false)
+    .map(c=>({c, dias:diasTrabalhados(c.id,ym)}))
+    .filter(x=>x.dias>0);
+}
+
+/* O bolo do mês. Ele pode informar de dois jeitos: o faturamento sujeito à
+   taxa (e o app aplica os 13%) ou o total já arrecadado, que é o número que
+   o financeiro costuma ter na mão. O segundo manda quando existe. */
+function caixinhaDoMes(ym){
+  const reg=(D.caixinha||{})[ym||mesAtivo]||{};
+  const taxa=+D.cfg.taxaServico||0;
+  const bruta = reg.total!=null&&reg.total!==''
+      ? +reg.total
+      : (+reg.faturamento||0)*taxa/100;
+  const pct=Math.min(+D.cfg.retencao||0, tetoRetencao());
+  const retido=bruta*pct/100;
+  return {bruta, retido, pctRetido:pct, liquido:Math.max(0,bruta-retido),
+          informado: reg.total!=null&&reg.total!=='' ? 'total' :
+                     (+reg.faturamento ? 'faturamento' : null)};
+}
+
+/* A fatia de cada um: proporcional aos dias. Devolvo a porcentagem SEMPRE,
+   mesmo sem nenhum valor lançado — a foto da desigualdade não depende de
+   saber quanto é o bolo, e é o que já dá para olhar hoje. */
+function rateioCaixinha(ym){
+  const time=timeCaixinha(ym);
+  const soma=time.reduce((a,x)=>a+x.dias,0);
+  const {liquido,bruta,retido,pctRetido,informado}=caixinhaDoMes(ym);
+  const linhas=time.map(x=>({
+    c:x.c, dias:x.dias,
+    parte: soma? x.dias/soma : 0,
+    valor: soma? liquido*x.dias/soma : 0
+  })).sort((a,b)=>b.dias-a.dias||a.c.nome.localeCompare(b.c.nome));
+  return {linhas, soma, liquido, bruta, retido, pctRetido, informado,
+          temValor: bruta>0};
+}
+
+/* A medida de justiça, que é o ponto todo: a distância entre quem mais e
+   quem menos pegou. Em dias quando não há valor lançado, em reais quando há.
+   Sem isso a escala só prova que é legal; com isso ela se defende como
+   justa. */
+function desigualdadeCaixinha(ym){
+  const r=rateioCaixinha(ym);
+  if(r.linhas.length<2)return null;
+  const a=r.linhas[0], z=r.linhas[r.linhas.length-1];
+  return {maior:a, menor:z, difDias:a.dias-z.dias,
+    difValor: r.temValor? a.valor-z.valor : null,
+    razao: z.dias? +(a.dias/z.dias).toFixed(2) : null, temValor:r.temValor};
+}
+
 /* ============ FECHAMENTO ============ */
 function dadosFech(c){
   const n=nDias();
@@ -5182,8 +5309,115 @@ function dadosFech(c){
   return {trab,hs:h1(hs),folg,dom,fer,fal,afa,prev:h1(prev),
     dif:h1(hs-prev), banco:bancoAcumulado(c.id,mesAtivo)};
 }
+/* A tela da caixinha. Dois estados, de propósito:
+   - sem valor lançado, mostra a FATIA EM PORCENTAGEM. Isso já funciona hoje,
+     sem ele ter número nenhum, e é a foto da desigualdade — quem pegou mais
+     dias leva mais caixinha, e a escala é que decide isso.
+   - com o faturamento ou o total lançado, as mesmas porcentagens viram reais.
+   Nada daqui entra no custo da casa: a gorjeta não é receita do empregador
+   (CLT art. 457, §4º). */
+function brl(v){return 'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function renderCaixinha(){
+  const el=document.getElementById('box-caixinha'); if(!el)return;
+  const sid=D.cfg.setorCaixinha;
+  const st=D.setores.find(x=>x.id===sid);
+  if(!st){
+    el.innerHTML=`<div class="vazio"><p>Nenhum setor escolhido para o rateio da caixinha.</p>
+      <p style="font-size:12px">Escolha em <b>Ajustes → Caixinha</b> qual setor participa.</p></div>`;
+    return;
+  }
+  const r=rateioCaixinha(mesAtivo);
+  const reg=(D.caixinha||{})[mesAtivo]||{};
+  const teto=tetoRetencao();
+  let h=`<div class="grade g4" style="margin-bottom:12px">
+    <div><label>Faturamento sujeito à taxa (R$)</label>
+      <input type="number" id="cx-fat" step="0.01" value="${reg.faturamento!=null?reg.faturamento:''}"
+        placeholder="o app aplica ${D.cfg.taxaServico}%" onchange="salvarCaixinha()"></div>
+    <div><label>ou total arrecadado (R$)</label>
+      <input type="number" id="cx-tot" step="0.01" value="${reg.total!=null?reg.total:''}"
+        placeholder="se você já tem o número" onchange="salvarCaixinha()"></div>
+    <div><label>Taxa cobrada do cliente (%)</label>
+      <input type="number" id="cx-taxa" step="0.1" value="${D.cfg.taxaServico}" onchange="salvarCfgCaixinha()"></div>
+    <div><label>Retenção da casa (%) — teto ${teto}%</label>
+      <input type="number" id="cx-ret" step="0.1" min="0" max="${teto}" value="${D.cfg.retencao}"
+        onchange="salvarCfgCaixinha()"></div>
+  </div>`;
+
+  if(!r.linhas.length){
+    h+=`<div class="vazio"><p>Ninguém do ${esc(st.nome)} trabalhou neste mês ainda.</p>
+      <p style="font-size:12px">O rateio aparece assim que a escala do mês tiver turnos lançados.</p></div>`;
+    el.innerHTML=h; return;
+  }
+
+  if(r.temValor){
+    h+=`<p style="font-size:12px;color:var(--fraco);margin:0 0 10px">
+      Arrecadado <b>${brl(r.bruta)}</b>`
+      +(r.pctRetido>0?` · retido pela casa ${r.pctRetido}% = <b>${brl(r.retido)}</b>`:'')
+      +` · a ratear <b>${brl(r.liquido)}</b> entre ${r.linhas.length} pessoa(s), em ${r.soma} dias trabalhados
+        (${brl(r.liquido/r.soma)} por dia).</p>`;
+  }else{
+    h+=`<p class="nota" style="margin:0 0 10px">Sem valor lançado ainda — mas a <b>fatia de cada um já está definida
+      pela escala</b>. Lance o faturamento do mês acima e estas porcentagens viram reais.</p>`;
+  }
+
+  h+=`<div class="rolar"><table><thead><tr><th>Colaborador</th>
+    <th style="text-align:center">Dias<br>trabalhados</th>
+    <th style="text-align:center">Fatia</th>`
+    +(r.temValor?`<th style="text-align:center">Valor</th>`:'')
+    +`</tr></thead><tbody>`;
+  r.linhas.forEach(x=>{
+    h+=`<tr><td><b>${esc(x.c.nome)}</b><br><span style="font-size:10px;color:var(--fraco)">${esc(x.c.cargo)||'—'}${x.c.alocadoEm?' · outra unidade':''}</span></td>
+      <td style="text-align:center">${x.dias}</td>
+      <td style="text-align:center"><b>${(x.parte*100).toFixed(1)}%</b></td>`
+      +(r.temValor?`<td style="text-align:center"><b>${brl(x.valor)}</b></td>`:'')
+      +`</tr>`;
+  });
+  h+=`</tbody></table></div>`;
+
+  /* a medida de justiça */
+  const d=desigualdadeCaixinha(mesAtivo);
+  if(d){
+    const forte=d.razao&&d.razao>=2;
+    h+=`<p class="nota ${forte?'at':'bo'}" style="margin-top:12px">
+      <b>Distância entre o primeiro e o último:</b> ${esc(d.maior.c.nome.split(' ')[0])} fez
+      ${d.maior.dias} dia(s) e ${esc(d.menor.c.nome.split(' ')[0])} fez ${d.menor.dias}`
+      +(d.razao?` — ${d.razao}× mais`:'')
+      +(d.temValor?`, uma diferença de <b>${brl(d.difValor)}</b> na caixinha do mês`:'')
+      +`.`
+      +(forte?` Uma distância dessas no salão é a origem clássica de reclamação. Vale checar se é afastamento,
+         admissão no meio do mês, ou distribuição mesmo.`:'')
+      +`</p>`;
+  }
+  h+=`<p style="margin-top:10px;font-size:12px;color:var(--fraco)">
+    A caixinha <b>não é custo da casa</b>: a gorjeta não constitui receita do empregador e destina-se aos
+    trabalhadores (CLT art. 457, §4º, red. da Lei 13.419/2017). Os critérios de rateio saem da convenção ou
+    acordo coletivo (§4º e §5º), e a retenção para custear encargos é facultada mediante previsão em norma
+    coletiva, até ${teto}% no seu regime (§6º).</p>`;
+  el.innerHTML=h;
+}
+function salvarCaixinha(){
+  const f=document.getElementById('cx-fat').value, t=document.getElementById('cx-tot').value;
+  D.caixinha=D.caixinha||{};
+  D.caixinha[mesAtivo]={faturamento: f===''?null:+f, total: t===''?null:+t};
+  salvar(); renderCaixinha();
+}
+function salvarCfgCaixinha(){
+  const taxa=+document.getElementById('cx-taxa').value||0;
+  let ret=+document.getElementById('cx-ret').value||0;
+  const teto=tetoRetencao();
+  if(ret>teto){
+    alert('A retenção informada ('+ret+'%) passa do teto do seu regime ('+teto+'%).\n\n'
+      +'A CLT (art. 457, §6º) permite reter até 20% no Simples Nacional e até 33% fora dele, '
+      +'e só mediante previsão em convenção ou acordo coletivo.\n\nVou gravar no teto.');
+    ret=teto;
+  }
+  D.cfg.taxaServico=taxa; D.cfg.retencao=ret;
+  salvar(); renderCaixinha();
+}
+
 function renderFech(){
   const r=document.getElementById('rot-fech');if(r)r.textContent=rotMes();
+  try{renderCaixinha();}catch(e){}   /* falha da caixinha nao derruba o fechamento */
   const el=document.getElementById('tab-fech');if(!el)return;
   if(!D.colaboradores.length){el.innerHTML='<div class="vazio"><p>Sem equipe cadastrada.</p></div>';
     document.getElementById('tab-banco').innerHTML='';document.getElementById('tab-hist').innerHTML='';return;}
@@ -5278,6 +5512,19 @@ function salvarCfg(){
   D.cfg.maxFerias=+document.getElementById('c-fer').value||1;
   D.cfg.semDom=Math.max(1,+document.getElementById('c-sd').value||4);
   D.cfg.semDomF=Math.max(1,+document.getElementById('c-sdf').value||2);
+  const cxs=document.getElementById('c-cxs'); if(cxs)D.cfg.setorCaixinha=cxs.value;
+  const reg=document.getElementById('c-reg');
+  if(reg){
+    D.cfg.regime=reg.value;
+    /* trocar de regime pode baixar o teto da retencao: aparo na hora em vez de
+       deixar gravado um numero que a lei nao permite (CLT art. 457 §6º) */
+    const teto=tetoRetencao();
+    if(+D.cfg.retencao>teto){
+      alert('O regime escolhido tem teto de retenção de '+teto+'% (CLT art. 457, §6º).\n\n'
+        +'A retenção estava em '+D.cfg.retencao+'% e foi ajustada para '+teto+'%.');
+      D.cfg.retencao=teto;
+    }
+  }
   salvar();renderTudo();
 }
 let tSetor=null;
@@ -5438,6 +5685,10 @@ function renderAjustes(){
   document.getElementById('c-fer').value=D.cfg.maxFerias||1;
   document.getElementById('c-sd').value=D.cfg.semDom||4;
   document.getElementById('c-sdf').value=D.cfg.semDomF||2;
+  const cxs=document.getElementById('c-cxs');
+  if(cxs)cxs.innerHTML='<option value="">— nenhum —</option>'
+    +D.setores.map(st=>`<option value="${st.id}" ${D.cfg.setorCaixinha===st.id?'selected':''}>${esc(st.nome)}</option>`).join('');
+  const reg=document.getElementById('c-reg'); if(reg)reg.value=D.cfg.regime||'presumido';
   const alvo=D.cfg.jornada/(7-D.cfg.folgasMin);
   document.getElementById('lista-turnos').innerHTML=
     `<table><thead><tr><th>Cor · sigla · nome</th><th>Setores</th><th>Início</th><th>Sai</th><th>Volta</th><th>Fim</th><th style="text-align:center">Presença</th><th style="text-align:center">Intervalo</th><th style="text-align:center">Horas úteis</th><th></th></tr></thead><tbody>`
