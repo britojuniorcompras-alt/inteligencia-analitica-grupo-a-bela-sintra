@@ -4651,6 +4651,22 @@ function formColab(id){
         <option value="M" ${c.sexo==='M'?'selected':''}>Masculino — até 2 seguidos</option></select></div>
     </div>
     <div style="margin-top:14px;padding:12px;border:1px solid var(--borda);border-radius:9px">
+      <label style="margin-bottom:8px;display:block">Remuneração</label>
+      <div class="grade g3">
+        <div><label>Salário base (R$/mês)</label>
+          <input type="number" id="f-sal" step="0.01" value="${c.salarioBase!=null?c.salarioBase:''}"
+            placeholder="deixe vazio se ainda não tem"></div>
+        <div><label>Pontos na caixinha</label>
+          <input type="number" id="f-pts" step="0.1" min="0" value="${c.pontosCaixinha!=null?c.pontosCaixinha:1}"></div>
+      </div>
+      <p style="margin:8px 0 0;font-size:12px;color:var(--fraco)">
+        <b>Pontos:</b> peso da pessoa no rateio da caixinha. Deixe <b>1</b> para todo mundo se a divisão
+        é igual entre quem trabalhou; use 1,5 ou 2 se a convenção dá peso maior a alguma função.
+        Zero tira a pessoa do rateio.<br>
+        <b>Estes dados ficam no banco protegido por unidade</b>, junto com o resto do cadastro —
+        nunca no arquivo público do app.</p>
+    </div>
+    <div style="margin-top:14px;padding:12px;border:1px solid var(--borda);border-radius:9px">
       <label style="margin-bottom:8px;display:block">Contrato e prazos</label>
       <div class="grade g3">
         <div><label>Data de admissão</label>
@@ -4903,6 +4919,8 @@ function salvarColab(id){
     exameAte:document.getElementById('f-exame').value||'',
     empresa:document.getElementById('f-emp').value,
     naEscala:document.getElementById('f-naesc').value==='1',
+    salarioBase: document.getElementById('f-sal').value===''?null:+document.getElementById('f-sal').value,
+    pontosCaixinha: document.getElementById('f-pts').value===''?1:+document.getElementById('f-pts').value,
     alocadoEm:document.getElementById('f-aloc').value,
     cobertura:!!document.getElementById('f-aloc').value,
     turnosOk:tok.length?tok:turnosDoSetor(document.getElementById('f-setor').value).map(t=>t.id), folgaFixa:ff};
@@ -5217,6 +5235,12 @@ function tetoRetencao(){ return TETO_RETENCAO[D.cfg.regime||'presumido'] ?? 33; 
 /* Dias em que a pessoa efetivamente trabalhou no mês aberto. Folga, férias e
    afastamento não contam, e falta lançada também não — quem não veio não
    gerou serviço. É esta a régua do rateio. */
+/* Peso da pessoa no rateio, do cadastro. 1 e' a divisao igual entre quem
+   trabalhou; a convencao pode dar peso maior a uma funcao. Zero tira do
+   rateio. Sem o campo preenchido, vale 1 — nunca zero, senao um cadastro
+   antigo sumiria do rateio sem ninguem ver. */
+const pontosDe=c=>{const v=c&&c.pontosCaixinha; return (v==null||v==='')?1:Math.max(0,+v||0);};
+
 function diasTrabalhados(cid,ym){
   const guarda=mesAtivo; if(ym)mesAtivo=ym;
   let n=0;
@@ -5261,15 +5285,16 @@ function caixinhaDoMes(ym){
    mesmo sem nenhum valor lançado — a foto da desigualdade não depende de
    saber quanto é o bolo, e é o que já dá para olhar hoje. */
 function rateioCaixinha(ym){
-  const time=timeCaixinha(ym);
-  const soma=time.reduce((a,x)=>a+x.dias,0);
+  const time=timeCaixinha(ym).map(x=>Object.assign(x,{peso:x.dias*pontosDe(x.c)}));
+  const soma=time.reduce((a,x)=>a+x.peso,0);
+  const somaDias=time.reduce((a,x)=>a+x.dias,0);
   const {liquido,bruta,retido,pctRetido,informado}=caixinhaDoMes(ym);
-  const linhas=time.map(x=>({
-    c:x.c, dias:x.dias,
-    parte: soma? x.dias/soma : 0,
-    valor: soma? liquido*x.dias/soma : 0
-  })).sort((a,b)=>b.dias-a.dias||a.c.nome.localeCompare(b.c.nome));
-  return {linhas, soma, liquido, bruta, retido, pctRetido, informado,
+  const linhas=time.filter(x=>x.peso>0).map(x=>({
+    c:x.c, dias:x.dias, pontos:pontosDe(x.c),
+    parte: soma? x.peso/soma : 0,
+    valor: soma? liquido*x.peso/soma : 0
+  })).sort((a,b)=>b.valor-a.valor||b.dias-a.dias||a.c.nome.localeCompare(b.c.nome));
+  return {linhas, soma:somaDias, pesoTotal:soma, liquido, bruta, retido, pctRetido, informado,
           temValor: bruta>0};
 }
 
@@ -5284,6 +5309,143 @@ function desigualdadeCaixinha(ym){
   return {maior:a, menor:z, difDias:a.dias-z.dias,
     difValor: r.temValor? a.valor-z.valor : null,
     razao: z.dias? +(a.dias/z.dias).toFixed(2) : null, temValor:r.temValor};
+}
+
+/* ============ CAIXINHA: os três modelos de rateio ============
+   Pedido dele, nas palavras dele: "não é justo a Maria e Lindalva ganhar
+   igual às pessoas que têm menos folgas no domingo, pois são os dias que mais
+   trabalha". Ele está certo na mecânica: ratear por dias trata domingo e
+   segunda como iguais, e não são.
+
+   Monto os três para comparar com número, não com opinião — quem decide o
+   critério é a convenção ou acordo coletivo (CLT art. 457, §4º e §5º), não o
+   app e não eu.
+
+   A — DIAS: o de hoje. Todo dia vale o mesmo. Simples, e cego ao movimento.
+   B — MOVIMENTO: a caixinha de cada dia vai para quem trabalhou aquele dia.
+       Não invento peso nenhum: o movimento do dia É o peso. Quem pega o
+       sábado leva o sábado.
+   C — MOVIMENTO COM FOLGA LEGAL NEUTRALIZADA: igual ao B, mas quem está de
+       folga num domingo POR EXIGÊNCIA DA LEI entra na divisão daquele dia
+       assim mesmo.
+
+   Por que o C existe. No B puro, a Maria e a Lindalva perdem os domingos que
+   o art. 386 as OBRIGA a folgar — uma proteção legal viraria desconto fixo no
+   bolso delas, todo mês, só por serem mulheres, e o app estaria produzindo a
+   prova disso sozinho. O C vale para os homens também: a folga dominical
+   periódica deles (Portaria MTE 2.041/2026) é igualmente obrigatória. Assim o
+   C não é um privilégio de ninguém — é não cobrar de ninguém a conta de uma
+   folga que a lei impõe.
+
+   Quantas folgas de domingo contam como legais: o tanto que a regra exige no
+   mês, e não mais. Mulher a cada semDomF semanas, os demais a cada semDom.
+   Folga de domingo além da cota é escolha de escala, não exigência — essa
+   não é neutralizada, senão bastaria folgar todo domingo e continuar
+   recebendo por eles. */
+
+/* Os domingos como NUMERO do dia. Existe um domingosDoMes() mais acima que
+   devolve datas ISO e alimenta a sequencia de domingos vinda do mes anterior;
+   nome diferente de proposito, porque a primeira versao disto sobrescreveu
+   aquela e quebrou o calculo em silencio. O teste pegou. */
+function domingosNumDoMes(ym){
+  const out=[], n=nDiasDe(ym||mesAtivo);
+  for(let d=1;d<=n;d++) if(dsemDe(ym||mesAtivo,d)===6)out.push(d);
+  return out;
+}
+/* quantos domingos a lei obriga esta pessoa a folgar no mês aberto */
+function cotaFolgaDom(c,ym){
+  const n=domingosNumDoMes(ym).length;
+  return Math.floor(n/cicloDom(c));
+}
+/* Os domingos em que a pessoa está de folga, limitados à cota legal e em
+   ordem — os primeiros do mês contam, os excedentes não. Afastamento e férias
+   não entram: quem não estava à disposição não teve folga, teve ausência. */
+function domingosDeFolgaLegal(c,ym){
+  /* Celula vazia e' folga neste app (ver trabalhouEm). Sem este corte, quem
+     nao foi escalado NENHUM dia do mes entrava como folga legal de domingo e
+     levava caixinha de um mes que nao trabalhou — o teste de bancada pegou 15
+     pessoas tirando do bolo de quem estava la'. So neutraliza a folga de quem
+     participou do mes. */
+  if(diasTrabalhados(c.id,ym)<1)return [];
+  const g=mesAtivo; if(ym)mesAtivo=ym;
+  const cota=cotaFolgaDom(c,ym); const out=[];
+  for(const d of domingosNumDoMes(ym)){
+    if(out.length>=cota)break;
+    if(afastadoNoDia(c.id,d))continue;
+    const v=getE(c.id,d);
+    if(v==='F')out.push(d);
+  }
+  mesAtivo=g; return out;
+}
+function trabalhouNoDia(cid,d,ym){
+  const g=mesAtivo; if(ym)mesAtivo=ym;
+  const v=getE(cid,d); const f=faltou(cid,d);
+  mesAtivo=g;
+  return !f && !!v && v!=='F' && v!=='FER' && !ehAfast(v);
+}
+/* Faturamento do dia. Ele pode lançar dia a dia; sem isso, não invento
+   movimento — devolvo null e o modelo avisa que precisa do número. */
+function fatDoDia(d,ym){
+  const reg=(D.caixinha||{})[ym||mesAtivo]||{};
+  const v=(reg.dias||{})[d];
+  return (v===''||v==null)?null:+v;
+}
+function temFatDiario(ym){
+  const reg=(D.caixinha||{})[ym||mesAtivo]||{};
+  return Object.values(reg.dias||{}).some(v=>v!==''&&v!=null&&+v>0);
+}
+
+/* O rateio por movimento. neutralizar=true faz o modelo C. */
+function rateioPorMovimento(ym,neutralizar){
+  const sid=D.cfg.setorCaixinha; if(!sid)return null;
+  const g=mesAtivo; if(ym)mesAtivo=ym;
+  const time=D.colaboradores.filter(c=>c.setorId===sid&&c.naEscala!==false);
+  const pct=Math.min(+D.cfg.retencao||0, tetoRetencao());
+  const taxa=+D.cfg.taxaServico||0;
+  const legais={};
+  if(neutralizar)time.forEach(c=>{legais[c.id]=new Set(domingosDeFolgaLegal(c,ym));});
+  const acc={}, diasCont={};
+  time.forEach(c=>{acc[c.id]=0;diasCont[c.id]=0;});
+  let bruta=0, semFat=0;
+  for(let d=1;d<=nDias();d++){
+    const fat=fatDoDia(d,ym);
+    if(fat==null){ if(time.some(c=>trabalhouNoDia(c.id,d,ym)))semFat++; continue; }
+    const bolo=fat*taxa/100; bruta+=bolo;
+    const liq=bolo*(1-pct/100);
+    const dividem=time.filter(c=>pontosDe(c)>0&&(trabalhouNoDia(c.id,d,ym)
+      || (neutralizar && legais[c.id] && legais[c.id].has(d))));
+    const pesoDia=dividem.reduce((a,c)=>a+pontosDe(c),0);
+    if(!pesoDia)continue;
+    dividem.forEach(c=>{acc[c.id]+=liq*pontosDe(c)/pesoDia;diasCont[c.id]++;});
+  }
+  mesAtivo=g;
+  const linhas=time.map(c=>({c, valor:acc[c.id], dias:diasCont[c.id],
+      neutralizados: neutralizar&&legais[c.id]?legais[c.id].size:0}))
+    .filter(x=>x.dias>0)
+    .sort((a,b)=>b.valor-a.valor||a.c.nome.localeCompare(b.c.nome));
+  const total=linhas.reduce((a,x)=>a+x.valor,0);
+  linhas.forEach(x=>x.parte= total? x.valor/total : 0);
+  return {linhas, total, bruta, retido:bruta*pct/100, diasSemFaturamento:semFat};
+}
+
+/* Os três lado a lado, para a conversa com o financeiro. */
+function compararRateios(ym){
+  const A=rateioCaixinha(ym);
+  if(!temFatDiario(ym))return {A, faltaFat:true};
+  const B=rateioPorMovimento(ym,false);
+  const C=rateioPorMovimento(ym,true);
+  /* chaves separadas de proposito: 'pessoa' nao pode colidir com o modelo C,
+     senao um sobrescreve o outro e a tabela mostra valor de quem nao e' */
+  const porId={};
+  const por=(r,k)=>{(r?.linhas||[]).forEach(x=>{
+    porId[x.c.id]=porId[x.c.id]||{pessoa:x.c};
+    porId[x.c.id][k]=x;
+  });};
+  por(A,'mA'); por(B,'mB'); por(C,'mC');
+  const linhas=Object.values(porId).sort((x,y)=>
+    ((y.mB?.valor??y.mA?.valor??0)-(x.mB?.valor??x.mA?.valor??0))
+    || x.pessoa.nome.localeCompare(y.pessoa.nome));
+  return {A,B,C,linhas,faltaFat:false};
 }
 
 /* ============ FECHAMENTO ============ */
@@ -5388,6 +5550,7 @@ function renderCaixinha(){
          admissão no meio do mês, ou distribuição mesmo.`:'')
       +`</p>`;
   }
+  try{h+=blocoComparacao();}catch(e){h+=`<p class="nota at">A comparação dos critérios não pôde ser montada.</p>`;}
   h+=`<p style="margin-top:10px;font-size:12px;color:var(--fraco)">
     A caixinha <b>não é custo da casa</b>: a gorjeta não constitui receita do empregador e destina-se aos
     trabalhadores (CLT art. 457, §4º, red. da Lei 13.419/2017). Os critérios de rateio saem da convenção ou
@@ -5395,6 +5558,112 @@ function renderCaixinha(){
     coletiva, até ${teto}% no seu regime (§6º).</p>`;
   el.innerHTML=h;
 }
+/* A grade de faturamento por dia. 31 campinhos é chato de digitar, então
+   deixo o atalho: um total do mês espalhado por perfil de dia da semana, que
+   ele ajusta. O número real manda; o perfil é só semente para ele ver a
+   comparação andar antes de ter os dados do analítico na mão. */
+function gradeFatDia(){
+  const reg=(D.caixinha||{})[mesAtivo]||{}; const dias=reg.dias||{};
+  let h=`<div class="linha" style="margin:4px 0 10px">
+    <button class="btn sec" onclick="semearFatDia()">Semear por perfil de dia</button>
+    <button class="btn sec" onclick="limparFatDia()">Limpar</button>
+    <span style="font-size:12px;color:var(--fraco);align-self:center">
+      O número real do dia manda. O perfil é só para ver a comparação andar.</span></div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">`;
+  for(let w=0;w<7;w++)h+=`<div style="font-size:10px;color:var(--fraco);text-align:center">${DIAS[w]}</div>`;
+  const prim=dsem(1);
+  for(let i=0;i<prim;i++)h+=`<div></div>`;
+  for(let d=1;d<=nDias();d++){
+    const v=dias[d]; const dom=dsem(d)===6;
+    h+=`<div style="text-align:center">
+      <div style="font-size:10px;color:${dom?'var(--vermelho)':'var(--fraco)'}">${d}</div>
+      <input type="number" step="1" value="${v!=null?v:''}" data-dia="${d}"
+        onchange="salvarFatDia(${d},this.value)"
+        style="width:100%;padding:3px 2px;font-size:11px;text-align:center"></div>`;
+  }
+  return h+`</div>`;
+}
+function salvarFatDia(d,v){
+  D.caixinha=D.caixinha||{}; D.caixinha[mesAtivo]=D.caixinha[mesAtivo]||{};
+  const r=D.caixinha[mesAtivo]; r.dias=r.dias||{};
+  if(v===''||v==null)delete r.dias[d]; else r.dias[d]=+v;
+  salvar(); renderCaixinha();
+}
+function limparFatDia(){
+  if(!confirm('Apagar o faturamento diário lançado neste mês?'))return;
+  const r=(D.caixinha||{})[mesAtivo]; if(r)r.dias={};
+  salvar(); renderCaixinha();
+}
+/* O perfil vem da própria casa quando dá: uso a média que a Cobertura já
+   aprende da escala para saber o peso de cada dia da semana. Sem isso, um
+   perfil de restaurante — fim de semana pesa mais. Ele corrige na mão. */
+const PERFIL_PADRAO=[0.8,0.85,0.9,1.0,1.45,1.6,1.4];   /* Seg..Dom */
+function semearFatDia(){
+  const r=(D.caixinha||{})[mesAtivo]||{};
+  const totalMes=+r.faturamento||0;
+  if(!totalMes){alert('Lance primeiro o faturamento do mês no campo acima.\n\n'
+    +'O perfil espalha esse total pelos dias; depois você corrige dia a dia.');return;}
+  let pesoTotal=0; const pesos={};
+  for(let d=1;d<=nDias();d++){const w=dsem(d);pesos[d]=PERFIL_PADRAO[w];pesoTotal+=pesos[d];}
+  D.caixinha[mesAtivo].dias={};
+  for(let d=1;d<=nDias();d++)
+    D.caixinha[mesAtivo].dias[d]=Math.round(totalMes*pesos[d]/pesoTotal);
+  salvar(); renderCaixinha();
+}
+
+/* A comparação dos três modelos. É esta tela que vai para a conversa com a
+   Ivanete: mesma escala, mesmo bolo, três critérios, e a diferença em reais
+   no bolso de cada um. */
+function blocoComparacao(){
+  const cmp=compararRateios(mesAtivo);
+  if(cmp.faltaFat){
+    return `<p class="nota" style="margin-top:14px">
+      <b>Para comparar os três critérios, falta o faturamento por dia.</b>
+      Sem saber quanto cada dia fez, não dá para dizer que domingo vale mais que segunda —
+      seria chute. Lance abaixo, ou semeie por perfil para ver a mecânica andar.</p>`
+      +gradeFatDia();
+  }
+  const {A,B,C,linhas}=cmp;
+  let h=`<h4 style="margin:18px 0 6px">Os três critérios, lado a lado</h4>
+    <p style="font-size:12px;color:var(--fraco);margin:0 0 10px">
+      Mesma escala, mesmo bolo. Só muda a régua.`
+      +(B.diasSemFaturamento?` <b class="alerta">${B.diasSemFaturamento} dia(s) com gente escalada e sem faturamento lançado ficaram de fora.</b>`:'')
+      +`</p>
+    <div class="rolar"><table><thead><tr><th>Colaborador</th>
+      <th style="text-align:center">A · por dias</th>
+      <th style="text-align:center">B · por movimento</th>
+      <th style="text-align:center">C · movimento, folga legal neutra</th>
+      <th style="text-align:center">B − A</th>
+      <th style="text-align:center">C − B</th></tr></thead><tbody>`;
+  linhas.forEach(x=>{
+    const a=x.mA?.valor||0, b=x.mB?.valor||0, cc=x.mC?.valor||0;
+    const dBA=b-a, dCB=cc-b;
+    const cor=v=>v>0.5?'ok':(v<-0.5?'ruim':'');
+    h+=`<tr><td><b>${esc(x.pessoa.nome)}</b><br><span style="font-size:10px;color:var(--fraco)">${esc(x.pessoa.cargo)||'—'}${x.pessoa.sexo==='F'?' · art. 386':''}</span></td>
+      <td style="text-align:center">${brl(a)}</td>
+      <td style="text-align:center">${brl(b)}</td>
+      <td style="text-align:center">${brl(cc)}</td>
+      <td style="text-align:center"><b class="${cor(dBA)}">${dBA>0?'+':''}${brl(dBA)}</b></td>
+      <td style="text-align:center"><b class="${cor(dCB)}">${dCB>0?'+':''}${brl(dCB)}</b></td></tr>`;
+  });
+  h+=`</tbody></table></div>`;
+
+  /* o ponto dele, medido: o que acontece com quem folga domingo por lei */
+  const mulheres=linhas.filter(x=>x.pessoa.sexo==='F');
+  if(mulheres.length){
+    const perdaB=mulheres.reduce((a,x)=>a+((x.mB?.valor||0)-(x.mA?.valor||0)),0);
+    const voltaC=mulheres.reduce((a,x)=>a+((x.mC?.valor||0)-(x.mB?.valor||0)),0);
+    h+=`<p class="nota ${perdaB<-0.5?'at':'bo'}" style="margin-top:12px">
+      <b>Quem folga domingo por exigência da lei:</b> no critério B, as
+      ${mulheres.length} mulher(es) do setor ${perdaB<0?'perdem':'ganham'}
+      <b>${brl(Math.abs(perdaB))}</b> em relação ao critério de hoje.
+      O critério C devolve <b>${brl(Math.abs(voltaC))}</b> disso.
+      ${perdaB<-0.5?'Essa diferença é automática e se repete todo mês. Como a folga dominical delas é imposta pelo art. 386 da CLT, vale passar pelo jurídico antes de adotar o B puro.':''}</p>`;
+  }
+  h+=`<h4 style="margin:18px 0 6px">Faturamento por dia</h4>`+gradeFatDia();
+  return h;
+}
+
 function salvarCaixinha(){
   const f=document.getElementById('cx-fat').value, t=document.getElementById('cx-tot').value;
   D.caixinha=D.caixinha||{};
