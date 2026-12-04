@@ -506,6 +506,22 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   body.impz-85{zoom:.85}
   body.impz-115{zoom:1.15}
   body.impz-130{zoom:1.3}
+  /* Faltavam estes: o seletor oferecia só até 130 e, pior, qualquer valor
+     acima saía igual a 100 porque a regra não existia. Com 31 colunas a
+     grade ainda sai inteira em A4 deitada; acima de 150 o papel maior ou a
+     quinzena resolvem, e o painel avisa. */
+  body.impz-150{zoom:1.5}
+  body.impz-175{zoom:1.75}
+  body.impz-200{zoom:2}
+  body.impz-250{zoom:2.5}
+  /* Meio mês por folha. A coluna 1 é o nome e a 2 em diante são os dias, uma
+     por dia, então o dia D é a coluna D+1. As últimas quatro (horas, folgas,
+     seq, dom) ficam nas duas metades. As linhas .sep separam setores e usam
+     colspan, por isso ficam de fora da conta. */
+  body.imp-q1 #grade thead th:nth-child(n+17):nth-child(-n+32),
+  body.imp-q1 #grade tbody tr:not(.sep) td:nth-child(n+17):nth-child(-n+32){display:none!important}
+  body.imp-q2 #grade thead th:nth-child(n+2):nth-child(-n+16),
+  body.imp-q2 #grade tbody tr:not(.sep) td:nth-child(n+2):nth-child(-n+16){display:none!important}
   body.imp-celular #box-grade,body.imp-celular #box-leg,body.imp-celular #box-cob{display:none!important}
   body.imp-celular{font-size:12px}
   body.imp-celular .grade.g2{grid-template-columns:1fr!important;gap:9px!important}
@@ -595,6 +611,8 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
         <option value="grade">Grade do mês</option>
         <option value="cartoes">Cartões da semana ativa</option>
         <option value="ambos">Grade do mês + cartões da semana</option>
+        <option value="q1">Só os dias 1 a 15 — letra bem maior</option>
+        <option value="q2">Só os dias 16 ao fim — letra bem maior</option>
       </select></div>
       <div><label>De quem</label><select id="imp-quem"></select></div>
       <div><label>Tamanho da letra</label><select id="imp-fonte">
@@ -602,6 +620,10 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
         <option value="100" selected>Normal</option>
         <option value="115">Maior</option>
         <option value="130">Bem maior — para ler de longe, no mural</option>
+        <option value="150">Grande — mural a alguns passos</option>
+        <option value="175">Muito grande — use A3 ou a quinzena</option>
+        <option value="200">Enorme — A3, ou meio mês por folha</option>
+        <option value="250">Gigante — para quem enxerga pouco</option>
       </select></div>
       <div><label>Formato do papel</label><select id="imp-papel">
         <option value="A4 landscape">A4 deitado — grade do mês inteiro</option>
@@ -3041,7 +3063,11 @@ function imprimirAgora(){
   FILTRO = quem==='todos' ? null : {tipo:quem.split(':')[0], id:quem.split(':')[1]};
   paginaPara(papel);
   document.body.className='';
-  document.body.classList.add('imp-'+(papel==='celular'?'celular':modo));
+  if(modo==='q1'||modo==='q2'){
+    /* meia grade continua sendo grade: as regras de impressão da grade valem,
+       e a classe da quinzena só esconde as colunas da outra metade */
+    document.body.classList.add('imp-grade'); document.body.classList.add('imp-'+modo);
+  }else document.body.classList.add('imp-'+(papel==='celular'?'celular':modo));
   if(fonte!=='100')document.body.classList.add('impz-'+fonte);
   if(papel==='A4 portrait'||papel==='letter portrait')document.body.classList.add('imp-pe');
   document.getElementById('painel-imp').style.display='none';
