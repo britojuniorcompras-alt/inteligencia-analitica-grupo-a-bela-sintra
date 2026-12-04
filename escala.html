@@ -647,14 +647,14 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
       </select></div>
       <div><label>De quem</label><select id="imp-quem"></select></div>
       <div><label>Tamanho da letra</label><select id="imp-fonte">
-        <option value="85">Menor — cabe mais gente por folha</option>
-        <option value="100" selected>Normal</option>
-        <option value="115">Maior</option>
-        <option value="130">Bem maior — para ler de longe, no mural</option>
-        <option value="150">Grande — mural a alguns passos</option>
-        <option value="175">Muito grande — use A3 ou a quinzena</option>
-        <option value="200">Enorme — A3, ou meio mês por folha</option>
-        <option value="250">Gigante — para quem enxerga pouco</option>
+        <option value="85">Menor · 85% — cabe mais gente por folha</option>
+        <option value="100" selected>Normal · 100%</option>
+        <option value="115">Maior · 115%</option>
+        <option value="130">Bem maior · 130% — para ler de longe, no mural</option>
+        <option value="150">Grande · 150% — mural a alguns passos</option>
+        <option value="175">Muito grande · 175% — use A3 ou a quinzena</option>
+        <option value="200">Enorme · 200% — A3, ou meio mês por folha</option>
+        <option value="250">Gigante · 250% — para quem enxerga pouco</option>
       </select></div>
       <div><label>Formato do papel</label><select id="imp-papel">
         <option value="A4 landscape">A4 deitado — grade do mês inteiro</option>
@@ -1499,7 +1499,12 @@ function faltamDias(iso){
 }
 /* As férias já concedidas estão nos afastamentos do tipo "ferias". */
 function feriasGozadas(colabId){
-  return (D.afastamentos||[]).filter(a=>a.quem===colabId&&a.tipo==='ferias')
+  /* Era a.quem, e os afastamentos sao gravados com colabId (ver addAfastamento).
+     A funcao nunca achava uma ferias sequer, entao TODO mundo com ciclo vencido
+     levava o aviso "nenhum historico lancado" para sempre, mesmo com as ferias
+     lancadas, e o app nunca conseguia dizer quem estava de fato em atraso.
+     Aceito os dois nomes porque pode haver registro antigo gravado com quem. */
+  return (D.afastamentos||[]).filter(a=>(a.colabId===colabId||a.quem===colabId)&&a.tipo==='ferias')
     .map(a=>({ini:a.ini,fim:a.fim})).sort((x,y)=>x.ini<y.ini?-1:1);
 }
 function prazosDoColab(c){
