@@ -464,7 +464,12 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
      chegava a 6 linhas na letra gigante e a linha da grade ia a 448px — a
      letra da escala ficava perdida no meio de um quadrado vazio. Em uma linha
      a altura da linha passa a ser a da letra, que é o que se lê de longe. */
-  #grade td:first-child b,#grade td:first-child span{max-width:none!important;white-space:nowrap!important}
+  #grade td:first-child b,#grade td:first-child span{max-width:none!important;white-space:normal!important}
+  /* Medido: com 31 dias na folha, acima de 150% não há saída — ou o nome
+     quebra em 3+ linhas (a letra fica perdida numa linha de 117px) ou a
+     tabela estoura a largura e os últimos dias somem. Quem resolve é meio mês
+     por folha (q1/q2), com 15 colunas: aí a letra gigante cabe de verdade.
+     Por isso o aviso do painel passou a mandar para a quinzena. */
   #cabimp{display:block;margin-bottom:6px;padding-bottom:4px;border-bottom:2px solid #1b4965}
   #cabimp b{font-size:13px;color:#1b4965}
   #cabimp span{float:right;font-size:9px;color:#555}
@@ -3081,6 +3086,21 @@ function imprimirAgora(){
   const papel=document.getElementById('imp-papel').value;
   const fonte=document.getElementById('imp-fonte')?.value||'100';
   D.cfg.impFonte=fonte; D.cfg.impPapel=papel; D.cfg.impModo=modo; salvar();
+  /* Freio medido, não chute: com os 31 dias na folha, acima de 150% a letra
+     grande deixa de caber. Ou o nome quebra em três linhas e a letra da escala
+     fica perdida no meio da célula, ou a tabela estoura a largura e os últimos
+     dias somem da folha sem avisar. Meio mês por folha tem 15 colunas e aí a
+     letra gigante cabe. Eu aviso, ele decide. */
+  const mesInteiro=(modo==='grade'||modo==='ambos');
+  const deitado=(papel==='A4 landscape'||papel==='letter landscape');
+  if(mesInteiro&&deitado&&+fonte>150){
+    const tx=document.getElementById('imp-fonte');
+    const nome=tx?tx.options[tx.selectedIndex].text.split('—')[0].trim():fonte+'%';
+    if(!confirm('Atenção: com o mês inteiro na folha, a letra "'+nome+'" não cabe.\n\n'
+      +'Os últimos dias do mês saem cortados da folha.\n\n'
+      +'O que cabe nesse tamanho é meio mês por folha (duas folhas no total) '
+      +'ou papel A3.\n\nImprimir assim mesmo?')) return;
+  }
   FILTRO = quem==='todos' ? null : {tipo:quem.split(':')[0], id:quem.split(':')[1]};
   paginaPara(papel);
   document.body.className='';
