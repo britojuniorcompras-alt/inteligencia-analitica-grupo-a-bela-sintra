@@ -459,7 +459,12 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   main{padding:0;max-width:none}h2{display:none}
   /* o alargamento é coisa de tela: no papel a largura é a da folha */
   #p-escala{width:auto!important;margin-left:0!important}
-  #grade th:first-child,#grade td:first-child{min-width:0!important}
+  /* Medido: sem largura mínima, as 31 colunas de dia espremem a coluna do
+     nome e ele quebra em 3 ou 4 linhas; a linha da grade incha e a letra da
+     escala fica perdida no meio dela. 14ch amarra a largura ao tamanho da
+     letra, então vale em qualquer zoom. Testei 18 e 22ch: aí o meio mês na
+     letra gigante estoura a folha e some dia. 14 é o limite que cabe. */
+  #grade th:first-child,#grade td:first-child{min-width:14ch!important}
   /* O nome em uma linha só. Era ele que inflava a folha: deixado quebrar,
      chegava a 6 linhas na letra gigante e a linha da grade ia a 448px — a
      letra da escala ficava perdida no meio de um quadrado vazio. Em uma linha
@@ -529,7 +534,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   /* Duas escalas somadas: o zoom cresce a folha toda e --cf/--cn crescem a
      letra da célula e os nomes POR CIMA dele, porque é o que se lê de longe.
      Os números abaixo são antes do zoom; o efetivo é o produto dos dois. */
-  body.impz-85 {zoom:.85 ;--cf:8px ;--cn:7px}
+  body.impz-85 {zoom:.85 ;--cf:10px;--cn:7px}
   body.impz-115{zoom:1.15;--cf:11px;--cn:9px}
   body.impz-130{zoom:1.3 ;--cf:12px;--cn:10px}
   /* Faltavam estes: o seletor oferecia só até 130 e, pior, qualquer valor
