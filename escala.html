@@ -437,6 +437,17 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
 }
 @media print{
   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+  /* No papel sai a escala e a legenda das letras. Mais nada. Os controles de
+     tela (ver, cor, ordem, tamanho) não têm serventia impressos, e as regras
+     escritas da legenda ocupavam meia folha sem ninguém ler no mural. */
+  #visual,#leg-regras,#box-versoes,#painel-copia{display:none!important}
+  #box-leg details{display:block!important}
+  #box-leg details>summary{display:none!important}
+  #box-leg #legenda{margin-top:0!important}
+  #leg-letras{display:flex!important;flex-wrap:wrap;gap:10px 18px!important;margin-bottom:6px!important}
+  #leg-letras>div{break-inside:avoid}
+  .leg-nao-usado{display:none!important}
+  #box-leg{border-bottom:1px solid #c9d4db;padding-bottom:5px!important;margin-bottom:6px!important}
   html,body{background:#fff!important;color:#1c1c1c!important;font-size:9px}
   #menu-temas{display:none!important}
   .card,.pes,.sug{background:#fff!important}
@@ -2998,6 +3009,22 @@ function abrirImp(){
   mostrarPainel(el);
   setTimeout(()=>{try{document.getElementById('btn-gerar-imp').focus();}catch(e){}},400);
 }
+/* O <details> fechado esconde o conteúdo por regra do navegador, e nenhum
+   display no CSS de impressão o abre. Então eu abro de verdade antes de
+   imprimir e devolvo como estava depois. Vale também para o Ctrl+P, não só
+   para o botão do app. */
+let _legEstava=null;
+function abrirLegendaImp(){
+  const d=document.querySelector('#box-leg details');
+  if(!d)return; _legEstava=d.open; d.open=true;
+}
+function devolverLegenda(){
+  const d=document.querySelector('#box-leg details');
+  if(d&&_legEstava!==null){d.open=_legEstava;_legEstava=null;}
+}
+addEventListener('beforeprint',abrirLegendaImp);
+addEventListener('afterprint',devolverLegenda);
+
 function paginaPara(papel){
   const el=document.getElementById('estilo-pagina');
   if(!el)return;
@@ -3262,9 +3289,15 @@ function calcularPlano(sid){
         cand[c.id]=pats.filter(p=>{
           if(naVezDele && !p.domFolga)return false;
           if(dom && !naVezDele && p.domFolga)return false;
-          for(const w of p.trab) if((c.folgaFixa||[]).includes(w))return false;
+          for(const w of p.trab) if(diasFora(c).includes(w))return false;
           return true;
         });
+        /* A emenda com a semana anterior é regra, não preferência: o plano B
+           a ignorava e criava 6 dias seguidos. Fico com os padrões que ainda
+           cabem; se nenhum couber, o que começa mais tarde na semana. */
+        const cabem=cand[c.id].filter(p=>corrida[c.id]+p.ini<=(D.cfg.maxConsec||5));
+        cand[c.id]= cabem.length ? cabem
+                  : cand[c.id].slice().sort((a,b)=>a.ini-b.ini).slice(0,1);
         /* se nem assim, a folga manda: descansar nunca quebra regra */
         if(!cand[c.id].length){
           const todos=[0,1,2,3,4,5,6];
@@ -3286,7 +3319,12 @@ function calcularPlano(sid){
       cand[c.id].forEach(p=>{
         let v=0;
         dias.forEach(d=>{ if(!p.folgas.includes(dsem(d))&&c.contaCob!==false)
-          v += falta[d]>0 ? 10 : -3;                 // ajuda onde falta, atrapalha onde sobra
+          /* Peso pelo TAMANHO do buraco, não por existir buraco. Com o peso
+             binário de antes, tapar a segunda (falta 1) valia o mesmo que
+             tapar a terça (falta 3), e o algoritmo enchia a segunda e deixava
+             a terça seca. Os dois meses mostraram isso: segunda −0,5 e terça
+             −3,0, sendo que a terça pede mais gente. */
+          v += falta[d]>0 ? (6 + falta[d]*4) : -3;
         });
         v -= p.folgas.filter(w=>cheios.includes(w)).length*4;   // folgar em dia cheio custa
         if(v>nota){nota=v;melhor=p;}
@@ -4118,12 +4156,24 @@ function renderLegenda(){
   const chip=(bg,bd,tx,cod,t,s)=>`<div style="display:flex;align-items:center;gap:8px">
     <span style="width:30px;height:26px;border-radius:4px;border:1px solid ${bd};background:${bg};color:${tx};font:700 10px inherit;display:flex;align-items:center;justify-content:center;flex:0 0 auto">${cod}</span>
     <div style="line-height:1.25"><b style="font-size:12px">${t}</b><br><span style="font-size:10px;color:var(--fraco)">${s}</span></div></div>`;
-  el.innerHTML=`<div class="grade g3" style="margin-bottom:13px">
-    ${D.turnos.map(t=>chip(t.cor+'22',t.cor+'55',t.cor,esc(t.cod||'?'),esc(t.nome),`${t.inicio}–${t.fim} · ${t.horas}h`)).join('')}
-    ${chip('var(--folga)','var(--borda)','var(--folga-tx)','F','Folga','Descanso semanal')}
-    ${chip('var(--ferias)','var(--borda)','var(--ferias-tx)','FÉ','Férias','Período de férias')}
+  /* quais letras realmente aparecem no mês: no papel ele só quer a legenda
+     do que está na grade, não o catálogo inteiro de turnos */
+  const usados=new Set(); let temF=false, temFer=false;
+  const sv=setorNaTela();
+  EQ().filter(c=>!sv||c.setorId===sv).forEach(c=>{ for(let d=1;d<=nDias();d++){
+    const v=getE(c.id,d);
+    if(!v)continue;
+    if(v==='F')temF=true; else if(v==='FER'||ehAfast(v))temFer=true; else usados.add(v);
+  }});
+  const marca=em=>em?'':' class="leg-nao-usado"';
+  el.innerHTML=`<div class="grade g3" id="leg-letras" style="margin-bottom:13px">
+    ${D.turnos.map(t=>`<div${marca(usados.has(t.id))}>`
+      +chip(t.cor+'22',t.cor+'55',t.cor,esc(t.cod||'?'),esc(t.nome),`${t.inicio}–${t.fim} · ${t.horas}h`)
+      +`</div>`).join('')}
+    <div${marca(temF)}>${chip('var(--folga)','var(--borda)','var(--folga-tx)','F','Folga','Descanso semanal')}</div>
+    <div${marca(temFer)}>${chip('var(--ferias)','var(--borda)','var(--ferias-tx)','FÉ','Férias','Período de férias')}</div>
   </div>
-  <div style="border-top:1px solid var(--borda);padding-top:11px;display:grid;gap:7px;font-size:12px">
+  <div id="leg-regras" style="border-top:1px solid var(--borda);padding-top:11px;display:grid;gap:7px;font-size:12px">
     <div><b>Risco laranja embaixo da célula</b> — ajuste seu. O gerador não encosta.</div>
     <div><b>Colunas com fundo laranja</b> — a semana ativa, usada na cobertura, nos cartões e no WhatsApp.</div>
     <div><b>Coluna com fundo verde</b> — o dia de hoje.</div>
