@@ -294,10 +294,15 @@ body.tem-rodape{padding-bottom:64px}
 .vs-i .vs-d{color:var(--terracota);font-size:11px}
 #box-versoes .vz{font-size:12px;color:var(--fraco);margin:4px 0}
 @media(max-width:640px){.vs-l{flex-wrap:wrap}.vs-i{flex:1 1 100%}}
+.cons-g.pl{border-left-color:var(--azul)}
+.cons-g.pl .cons-t{color:var(--azul)}
+.pl-nota{font-size:11px;color:var(--fraco);margin:6px 0 0;font-style:italic}
 .cons-g.fg{border-left-color:var(--azul-claro)}
 .cons-g.fg .cons-t{color:var(--azul-claro)}
 .cons-g.fg .cons-m{color:var(--fraco)}
 .pl-fer{font-size:11.5px;color:var(--terracota);margin:0 0 8px}
+.pl-plan{font-size:11px;color:var(--azul);background:var(--azul-suave);border-radius:7px;
+  padding:5px 9px;margin:0 0 9px;line-height:1.35}
 .pl-foto{border:1px solid var(--borda);border-radius:9px;padding:7px 10px;margin-bottom:10px;
   font-size:12px;background:#fbfdfe}
 .pl-foto>div{display:flex;gap:8px;align-items:baseline;padding:2px 0}
@@ -3038,6 +3043,289 @@ function estCel(v){
   const t=turnoDe(v);if(!t||!t.cor)return'';
   return forte?`background:${t.cor};color:#fff;border-color:${t.cor}`
               :`background:${t.cor}22;color:${t.cor};border-color:${t.cor}55`;}
+/* ============ A máquina de folgas ============
+   Pedido dele, nas palavras dele: "sexta, sábado e domingo com o maior número
+   de funcionários possível; só fica de fora quem tem que folgar no domingo do
+   mês, quem está de férias e quem está em outra unidade". E: "dá folgas no
+   começo da semana, que são os dias fracos".
+
+   Dessas duas frases sai tudo. Se os dias cheios são obrigatórios e sobram 2
+   folgas, só existem 10 jeitos de montar a semana de uma pessoa. A escala do
+   mês vira: qual dos 10 cada um pega em cada semana.
+
+   O que isto NÃO faz: preencher sozinho. Ele pinta ou aceita, uma célula de
+   cada vez, na bolha. O plano é conselho, não ação. */
+
+/* ---------- dias de casa cheia ---------- */
+/* Deduzo pelos números dele: dia cheio é aquele cuja necessidade chega perto
+   do tamanho do time. No Salão dá sexta (15 de 16), sábado e domingo (14).
+   Fica regulável porque na Cozinha o dia forte pode ser outro. */
+function diasCheios(sid){
+  const man=D.cfg.diasCheios&&D.cfg.diasCheios[sid];
+  if(Array.isArray(man))return man;
+  /* os dias de casa cheia são os de maior necessidade. Usar uma porcentagem
+     do tamanho do time era frágil: no Salão a quinta (12) entrava junto da
+     sexta (15) por um fio. Pelo topo da demanda sai exatamente sexta, sábado
+     e domingo, que é o que ele descreveu. */
+  const pre=[];
+  for(let w=0;w<7;w++)
+    pre.push([w, turnosDoSetor(sid).reduce((a,t)=>a+(D.demanda?.[sid]?.[w]?.[t.id]||0),0)]);
+  const topo=Math.max(...pre.map(x=>x[1]));
+  if(topo<=0)return [4,5,6];
+  const out=pre.filter(x=>x[1]>=topo-1).map(x=>x[0]);
+  return (out.length&&out.length<=4)?out:[4,5,6];
+}
+const PAT_CACHE={};
+/* Os 10 padrões: dados os dias cheios, escolhe onde caem as 2 folgas.
+   Quem folga num dia cheio (a vez do domingo) tira só 1 folga no resto. */
+function padroesSemana(cheios){
+  const k=cheios.join(',');
+  if(PAT_CACHE[k])return PAT_CACHE[k];
+  const fracos=[0,1,2,3,4,5,6].filter(w=>!cheios.includes(w));
+  const out=[];
+  const comb=(arr,n)=>n===0?[[]]:arr.flatMap((v,i)=>comb(arr.slice(i+1),n-1).map(r=>[v,...r]));
+  comb(fracos,2).forEach(f=>out.push({folgas:f.slice(),domFolga:false}));
+  /* a vez da folga dominical: o domingo sai e sobra 1 folga nos dias fracos */
+  if(cheios.includes(6))
+    fracos.forEach(f=>out.push({folgas:[f,6],domFolga:true}));
+  out.forEach(p=>{
+    p.trab=[0,1,2,3,4,5,6].filter(w=>!p.folgas.includes(w));
+    p.ini=0; for(const w of p.trab.slice().sort((a,b)=>a-b)){ if(w===p.ini)p.ini++; else break; }
+    let r=0; for(let w=6;w>=0;w--){ if(!p.folgas.includes(w))r++; else break; } p.fim=r;
+    p.cod=p.folgas.map(w=>DC[w]).join('+');
+  });
+  return PAT_CACHE[k]=out;
+}
+
+/* ---------- o plano ---------- */
+let PLANO=null, PLANO_CHAVE=null;
+
+function chavePlano(sid){
+  /* o plano se refaz quando o mês, o setor, a equipe ou o que está pintado
+     muda — senão ele envelhece em silêncio e passa a mentir */
+  let h=0; const s=mesAtivo+'|'+sid+'|'+planoDe()+'|'+(D.cfg.maxConsec||5)+'|'+(D.cfg.semDom||4)+'|'
+    +JSON.stringify(D.demanda?.[sid]||{})+'|'
+    +EQ().filter(c=>c.setorId===sid).map(c=>c.id+(c.contaCob===false?'x':'')+(c.folgaFixa||[]).join('')).join(',')+'|'
+    +JSON.stringify(D.escalaMes?.[mesAtivo]||{});
+  for(let i=0;i<s.length;i++){h=(h*31+s.charCodeAt(i))|0;}
+  return h;
+}
+function plano(sid){
+  const k=chavePlano(sid);
+  if(PLANO&&PLANO_CHAVE===k)return PLANO;
+  PLANO=calcularPlano(sid); PLANO_CHAVE=k;
+  return PLANO;
+}
+
+function planoDe(){
+  /* A partir de que dia o plano pode mexer. Tudo antes é dele. O `manuais` do
+     app não serve de régua: ao gerar ou copiar um mês ele marca os 31 dias,
+     então não distingue o decidido do preenchimento. A régua é a semana que
+     está na tela, e ele pode mudar. */
+  if(D.cfg.planoDe>=1&&D.cfg.planoDe<=nDias())return D.cfg.planoDe;
+  const d=diaCons(), sem=semanas().find(w=>w.includes(d));
+  return (sem&&sem.filter(Boolean)[0])||1;
+}
+function setPlanoDe(v){D.cfg.planoDe=Math.max(1,Math.min(nDias(),+v||1));PLANO=null;salvar();renderTudo();}
+
+function calcularPlano(sid){
+  const n=nDias(), cheios=diasCheios(sid), pats=padroesSemana(cheios);
+  const DE=planoDe();
+  const time=EQ().filter(c=>c.setorId===sid&&noRodizio(c));
+  /* Quem vem de outra unidade não cabe nos 10 padrões: eles exigem sexta e
+     sábado, e esta gente só aparece em dias certos. Monto o padrão deles a
+     partir dos dias que podem — senão o plano os deixava com zero dias, que
+     foi o que o teste cego pegou. */
+  /* Quem está alocado em outra unidade só aparece aqui em dias certos. O app
+     já guarda isso em alocadoEm ("cobre folga · Dois Rios"), então leio de lá
+     em vez de pedir cadastro novo. Sem folga fixa cadastrada, o padrão é
+     terça, quarta e quinta — que é o combinado hoje e ele pode mudar na ficha
+     de cada um. */
+  const diasFora=c=>{
+    if((c.folgaFixa||[]).length)return c.folgaFixa;
+    if(c.alocadoEm)return [0,4,5,6];      /* só ter, qua, qui */
+    return [];
+  };
+  const padraoVisitante=c=>{
+    const fixa=diasFora(c);
+    const podem=[0,1,2,3,4,5,6].filter(w=>!fixa.includes(w));
+    const p={folgas:fixa.slice(),trab:podem.slice(),domFolga:fixa.includes(6),cod:'visitante'};
+    p.ini=0; for(const w of [0,1,2,3,4,5,6]){ if(p.trab.includes(w))p.ini++; else break; }
+    let r=0; for(let w=6;w>=0;w--){ if(p.trab.includes(w))r++; else break; } p.fim=r;
+    return p;
+  };
+  const ehVisitante=c=>diasFora(c).some(w=>cheios.includes(w));
+  const conta=time.filter(c=>c.contaCob!==false);
+  const tid=(turnosDoSetor(sid)[0]||{}).id;
+  const sems=semanas();
+  /* o que já está decidido não se mexe */
+  const dado=(cid,d)=>{
+    if(afastadoNoDia(cid,d))return 'AF';
+    const v=getE(cid,d); if(v==='FER'||ehAfast(v))return 'AF';
+    if(d<DE){ if(v==='F')return 'F'; if(v)return 'T'; }
+    return null;        /* do corte em diante o plano decide */
+  };
+  const prec=d=>turnosDoSetor(sid).reduce((a,t)=>a+demDoDia(sid,d,t.id),0);
+  const sol={}, motivo={};
+  const set=(cid,d,v,m)=>{sol[cid+'|'+d]=v; if(m)motivo[cid+'|'+d]=m;};
+
+  /* corrida que entra de dezembro, por pessoa */
+  const corrida={}; time.forEach(c=>corrida[c.id]=seqEntrada(c.id));
+  /* Domingos escalonados. Se todos chegam de um mês de folga, a contagem de
+     cada um está zerada e todos batem no limite no MESMO domingo — o teste
+     mostrou 13, 7 e 10 pessoas em vez de uns 10 em cada. Dou a cada pessoa um
+     ponto de partida diferente dentro do ciclo dela, o que espalha as folgas
+     dominicais sem folgar ninguém a mais do que a lei já exige no total.
+     A ordem é estável (pelo id) para o plano não dançar a cada recálculo. */
+  const domRun={};
+  const fila=time.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  const passo={};
+  fila.forEach(c=>{
+    const ciclo=limDom(c)+1;
+    passo[ciclo]=(passo[ciclo]||0);
+    const real=domSegEntrada(c.id);
+    domRun[c.id] = real>0 ? real : (passo[ciclo]++ % ciclo);
+  });
+
+  sems.forEach(sem=>{
+    const dias=sem.filter(Boolean);
+    if(!dias.length)return;
+    /* Semana inteiramente antes do corte: é dele, copio como está. Tentar
+       encaixá-la num dos 10 padrões dava errado — a semana de 4 a 10 tem
+       gente com 6 dias e não cabe em padrão nenhum, então o plano a
+       reconstruía diferente e a contagem de dias seguidos entrava torta na
+       semana seguinte. O teste cego pegou: Maria com 7 seguidos. */
+    if(dias[dias.length-1] < DE){
+      time.forEach(c=>{
+        let r=corrida[c.id];
+        dias.forEach(d=>{
+          const v=getE(c.id,d), af=afastadoNoDia(c.id,d)||v==='FER'||ehAfast(v);
+          const t = !af && !!v && v!=='F';
+          set(c.id,d, af?'AF':(t?'T':'F'));
+          r = t ? r+1 : 0;
+        });
+        corrida[c.id]=r;
+        const dm=dias.find(d=>dsem(d)===6);
+        if(dm)domRun[c.id] = sol[c.id+'|'+dm]==='T' ? domRun[c.id]+1 : 0;
+      });
+      return;
+    }
+    /* 1. quem está na vez da folga dominical */
+    const dom=dias.find(d=>dsem(d)===6);
+    /* Quantos folgam no domingo: regra dele, 3 homens + 1 mulher. As duas
+       mulheres folgam domingo sim, domingo não (art. 386), então sempre há
+       uma delas fora; os homens entram pelo rodízio de 4 semanas. Quem a lei
+       já obriga entra de qualquer jeito, mesmo que passe da cota. */
+    const naVez=new Set();
+    if(dom){
+      const QH=D.cfg.folgaDomH??3, QM=D.cfg.folgaDomM??1;
+      const livre=c=>!afastadoNoDia(c.id,dom)&&!ehVisitante(c)&&c.contaCob!==false;
+      time.forEach(c=>{
+        if(dado(c.id,dom)==='F'){naVez.add(c.id);return;}
+        if(domRun[c.id]>=limDom(c))naVez.add(c.id);          // a lei manda
+      });
+      /* completa a cota com quem está mais perto do limite */
+      const porPerto=(a,b)=>(domRun[b.id]-limDom(b))-(domRun[a.id]-limDom(a))
+                            ||String(a.id).localeCompare(String(b.id));
+      const falta=(lista,q)=>{
+        const jaa=lista.filter(c=>naVez.has(c.id)).length;
+        lista.filter(c=>!naVez.has(c.id)).sort(porPerto)
+             .slice(0,Math.max(0,q-jaa)).forEach(c=>naVez.add(c.id));
+      };
+      falta(time.filter(c=>livre(c)&&c.sexo==='F'), QM);
+      falta(time.filter(c=>livre(c)&&c.sexo!=='F'), QH);
+    }
+    /* 2. padrão de cada pessoa */
+    const cand={};
+    time.forEach(c=>{
+      const fixa=diasFora(c);
+      if(ehVisitante(c)){ cand[c.id]=[padraoVisitante(c)]; return; }
+      cand[c.id]=pats.filter(p=>{
+        if(naVez.has(c.id)!==p.domFolga&&dom)return false;            // respeita a vez
+        for(const w of p.trab) if(fixa.includes(w))return false;      // outra unidade
+        for(const d of dias){                                          // o que já está pintado
+          const j=dado(c.id,d), tr=!p.folgas.includes(dsem(d));
+          if(j==='T'&&!tr)return false;
+          if(j==='F'&&tr)return false;
+          if(j==='AF'&&tr)return false;
+        }
+        if(corrida[c.id]+p.ini>(D.cfg.maxConsec||5))return false;     // emenda com a semana anterior
+        return true;
+      });
+      if(!cand[c.id].length){
+        /* Sem padrão válido eu afrouxo — mas NUNCA a vez da folga dominical
+           nem a restrição de outra unidade. Na primeira versão o plano B
+           pegava o primeiro padrão da lista, que trabalha domingo, e isso
+           furava a regra do domingo em silêncio: o teste cego pegou 5
+           domingos seguidos. Afrouxo só o que é preferência. */
+        const naVezDele = dom && naVez.has(c.id);
+        cand[c.id]=pats.filter(p=>{
+          if(naVezDele && !p.domFolga)return false;
+          if(dom && !naVezDele && p.domFolga)return false;
+          for(const w of p.trab) if((c.folgaFixa||[]).includes(w))return false;
+          return true;
+        });
+        /* se nem assim, a folga manda: descansar nunca quebra regra */
+        if(!cand[c.id].length){
+          const todos=[0,1,2,3,4,5,6];
+          cand[c.id]=[{folgas:todos.slice(),trab:[],ini:0,fim:0,cod:'tudo folga',domFolga:true}];
+        }
+      }
+    });
+    /* 3. escolher: os dias fracos precisam de gente, e quem tem menos opção
+          escolhe primeiro — é o contrário do que eu fazia antes, e é o que
+          evita gastar na quarta quem faria falta no sábado */
+    const falta={}; dias.forEach(d=>falta[d]=prec(d));
+    dias.forEach(d=>time.forEach(c=>{ if(dado(c.id,d)==='T'&&c.contaCob!==false)falta[d]--; }));
+    const ordem=time.slice().sort((a,b)=>
+      cand[a.id].length-cand[b.id].length ||
+      (a.contaCob===false?1:0)-(b.contaCob===false?1:0) ||
+      a.nome.localeCompare(b.nome,'pt-BR'));
+    ordem.forEach(c=>{
+      let melhor=null, nota=-1e9;
+      cand[c.id].forEach(p=>{
+        let v=0;
+        dias.forEach(d=>{ if(!p.folgas.includes(dsem(d))&&c.contaCob!==false)
+          v += falta[d]>0 ? 10 : -3;                 // ajuda onde falta, atrapalha onde sobra
+        });
+        v -= p.folgas.filter(w=>cheios.includes(w)).length*4;   // folgar em dia cheio custa
+        if(v>nota){nota=v;melhor=p;}
+      });
+      cand[c.id]=[melhor];
+      dias.forEach(d=>{ if(!melhor.folgas.includes(dsem(d))&&c.contaCob!==false)falta[d]--; });
+    });
+    /* 4. gravar e atualizar as corridas */
+    time.forEach(c=>{
+      const p=cand[c.id][0];
+      dias.forEach(d=>{
+        const j=dado(c.id,d);
+        if(j==='AF'){set(c.id,d,'AF');return;}
+        const tr=!p.folgas.includes(dsem(d));
+        set(c.id,d,tr?'T':'F', tr?null:(p.domFolga&&dsem(d)===6?'é a vez da folga de domingo':'folga da semana'));
+      });
+      let r=corrida[c.id];
+      dias.forEach(d=>{ r = sol[c.id+'|'+d]==='T' ? r+1 : 0; });
+      corrida[c.id]=r;
+      if(dom)domRun[c.id]= sol[c.id+'|'+dom]==='T' ? domRun[c.id]+1 : 0;
+    });
+  });
+
+  /* resumo honesto do que o plano alcança */
+  const porDia={};
+  for(let d=1;d<=n;d++){
+    const p=prec(d), t=conta.filter(c=>sol[c.id+'|'+d]==='T').length;
+    porDia[d]={prec:p,tem:t,falta:Math.max(0,p-t)};
+  }
+  return {sid,tid,cheios,pats,sol,motivo,porDia,time,conta,de:DE,
+          falta:Object.values(porDia).reduce((a,x)=>a+x.falta,0)};
+}
+
+/* o que o plano quer desta pessoa neste dia */
+function noPlano(cid,d,sid){
+  const P=plano(sid||setorCons());
+  return {v:P.sol[cid+'|'+d]||null, motivo:P.motivo[cid+'|'+d]||null, P};
+}
+
 /* ============ Conselheiro do dia: quem pode entrar ============
    Pedido do usuário: em vez de montar a escala e só descobrir na aba Sugestões
    que furou a lei, ele quer que o app avise ANTES — "a Maria está livre, folgou
@@ -3158,6 +3446,11 @@ function parecerDia(c,dia,tid){
     return R('fora',['não faz '+t.nome+' no cadastro']);
   if((c.folgaFixa||[]).includes(dsem(dia)))
     return R('bloqueio',['folga fixa de '+DIAS[dsem(dia)].toLowerCase()+' no cadastro']);
+  if(!(c.folgaFixa||[]).length&&c.alocadoEm&&[0,4,5,6].includes(dsem(dia)))
+    /* sem firme: trazer alguém da outra unidade num dia fora do combinado é
+       decisão dele, não impossibilidade. O freio avisa e ele decide. */
+    return R('bloqueio',['está no '+(c.alocadoEm==='campos'?'Dois Rios':'Chiado')
+      +' — só vem terça, quarta e quinta']);
 
   /* ---- os quatro limites de lei, medidos com a célula fingida preenchida ---- */
   const mot=[], obs=[];
@@ -3191,6 +3484,10 @@ function parecerDia(c,dia,tid){
 
   const fds=fdsTrab(c.id);
   const bons=[];
+  /* o que o plano do mês quer desta pessoa neste dia: é isto que impede de
+     gastar na quarta quem faz falta no sábado */
+  let pl=null; try{ pl=noPlano(c.id,dia,c.setorId); }catch(e){}
+  if(pl&&pl.v==='T')bons.unshift('o plano do mês põe aqui');
   const tf=txtFolga(ultimaFolga(c.id,dia)); if(tf)bons.push(tf);
   /* a frase das horas tem de dizer a semana inteira, não só o que sobra:
      "0h na semana" num mês que está sendo montado é a informação, e
@@ -3200,15 +3497,19 @@ function parecerDia(c,dia,tid){
   if(sim.fgSem>=5)bons.push(sim.fgSem+' folgas nessa semana');
   if(fds)bons.push(fds+' fim(ns) de semana no mês');
 
-  return R(obs.length?'custo':'livre',obs.length?obs:bons,
-    {bons,seq:sim.seq,extra,fds,sobra,hsSem:hsAntes});
+  const quer = pl && pl.v==='T';
+  return R(obs.length?'custo':'livre', obs.length?obs:bons,
+    {bons,seq:sim.seq,extra,fds,sobra,hsSem:hsAntes,
+     plano:pl?pl.v:null, planoMotivo:pl?pl.motivo:null, quer});
 }
 
 /* Lista do dia, já na ordem de quem devo usar primeiro:
    quem não gera extra, com menos dias seguidos, menos fins de semana. */
 function conselhoDoDia(dia,tid,sid){
   const out=EQ().filter(c=>c.setorId===sid).map(c=>parecerDia(c,dia,tid));
-  const peso=x=>(x.extra||0)*10+(x.seq||0)+(x.fds||0)*2;
+  /* quem o plano do mês escolheu vem primeiro, sempre. Era aqui que estava o
+     erro: ordenar por quem está mais descansado hoje esvazia o sábado. */
+  const peso=x=>(x.quer?0:1000)+(x.extra||0)*10+(x.seq||0)+(x.fds||0)*2;
   const ord=(a,b)=>peso(a)-peso(b)||a.c.nome.localeCompare(b.c.nome,'pt-BR');
   const pn=(a,b)=>a.c.nome.localeCompare(b.c.nome,'pt-BR');
   return {
@@ -3438,7 +3739,11 @@ function consControles(D_){
         `<option value="${d}"${d===D_.dia?' selected':''}>dia ${d} · ${DIAS[dsemDe(mesAtivo,d)]}</option>`).join('')}
     </select>
     <button class="btn sec mini" onclick="andarDiaCons(1)" ${D_.dia>=D_.n?'disabled':''}>›</button>
-    <select onchange="setTurnoCons(this.value)" title="Turno">
+    <select onchange="setPlanoDe(this.value)" title="O plano só mexe do dia escolhido em diante">
+      ${Array.from({length:D_.n},(_,i)=>i+1).map(d=>
+        `<option value="${d}"${d===planoDe()?' selected':''}>plano do dia ${d}</option>`).join('')}
+    </select>
+        <select onchange="setTurnoCons(this.value)" title="Turno">
       ${turnosDoSetor(D_.sid).map(x=>
         `<option value="${x.id}"${x.id===D_.tid?' selected':''}>${esc(x.nome)} ${esc(x.inicio)}–${esc(x.fim)}</option>`).join('')}
     </select>`;
@@ -3451,6 +3756,12 @@ function consCorpo(D_){
   const so=l=>l.map(x=>esc((x.c||x).nome.split(' ')[0])+(x.v?' ('+esc(turnoDe(x.v)?.cod||'?')+')':'')).join(', ');
   let h='';
   if(D_.fr)h+=`<p class="pl-fer">Feriado: ${esc(D_.fr.nome)}.</p>`;
+  try{
+    const P=plano(D_.sid);
+    h+=`<p class="pl-plan">Plano do mês a partir do dia ${P.de} ·
+      dias cheios: ${P.cheios.map(w=>DIAS[w]).join(', ')} ·
+      ${P.falta?`faltam ${P.falta} pessoas-dia no mês, o mínimo possível com esta equipe`:'cobertura completa'}</p>`;
+  }catch(e){}
 
   /* 1. A fotografia do dia: é a "lista de quem trabalha e quem folga" que ele
         pediu, lida de relance antes de qualquer sugestão. */
@@ -3466,9 +3777,14 @@ function consCorpo(D_){
   </div>`;
 
   /* 2. As sugestões. Nada é aplicado sozinho: cada botão é um clique dele. */
-  if(g.livres.length)
-    h+=`<div class="cons-g ok"><div class="cons-t">Pode entrar · ${g.livres.length}</div>
-      ${g.livres.map(x=>linha(x,`<button class="btn vd mini" onclick="escalarDali('${x.c.id}',${dia},'${tid}')">Escalar</button>`)).join('')}</div>`;
+  const querem=g.livres.filter(x=>x.quer), sobram=g.livres.filter(x=>!x.quer);
+  if(querem.length)
+    h+=`<div class="cons-g pl"><div class="cons-t">O plano do mês põe aqui · ${querem.length}</div>
+      ${querem.map(x=>linha(x,`<button class="btn vd mini" onclick="escalarDali('${x.c.id}',${dia},'${tid}')">Escalar</button>`)).join('')}
+      <p class="pl-nota">Escolhidos olhando o mês inteiro, não só hoje: tirar um destes abre buraco em outro dia.</p></div>`;
+  if(sobram.length)
+    h+=`<div class="cons-g ok"><div class="cons-t">Pode entrar, mas o plano guardou para outro dia · ${sobram.length}</div>
+      ${sobram.map(x=>linha(x,`<button class="btn sec mini" onclick="escalarDali('${x.c.id}',${dia},'${tid}')">Escalar assim</button>`)).join('')}</div>`;
   if(g.custo.length)
     h+=`<div class="cons-g at"><div class="cons-t">Pode, mas tem custo · ${g.custo.length}</div>
       ${g.custo.map(x=>linha(x,`<button class="btn sec mini" onclick="escalarDali('${x.c.id}',${dia},'${tid}')">Escalar assim</button>`)).join('')}</div>`;
