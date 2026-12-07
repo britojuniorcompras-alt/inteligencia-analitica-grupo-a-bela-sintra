@@ -143,18 +143,22 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
    vermelhos aqui, mas a folga semanal — que e' a de maior peso legal — so'
    aparecia no aviso acima da grade, que sai da tela quando ele rola para
    dentro dela. 24 semanas irregulares passaram assim. */
-/* A MARCA DO MOVIMENTO.
-   Primeira tentativa (07/12) foi contornar a semana inteira: 14 celulas com
-   caixa por pessoa. Ele viu e disse "ficou poluido, confuso" — e estava certo,
-   com oito pessoas irregulares a grade virava um emaranhado de retangulos.
-   Desenhar o problema custa 14 celulas; desenhar a SOLUCAO custa 2.
-   Entao marco so' a folga que pode sair (amarelo) e o dia que deve virar
-   folga (vermelho tracejado), que e' a correcao inteira num par. O resto da
-   grade fica limpo. */
-.cel.mv-de>button{outline:2px solid var(--amarelo);outline-offset:1px}
+/* A MARCA DA SEMANA ERRADA.
+   Tres versoes ate chegar aqui, todas no mesmo dia 07/12. Caixa em volta da
+   semana: "poluido, confuso" — 14 celulas contornadas por pessoa viravam um
+   emaranhado. Par de celulas (de onde sai / para onde vai): limpo, mas ele
+   quis a semana, nao o dia. Esta e' a semana marcada com UMA linha em vez de
+   quatro: faixa embaixo correndo a semana inteira, mais um fundo de leve.
+   Delimita igual a uma caixa e gasta um quarto do traco.
+   O destino da folga nao some: continua na lista acima da grade e na dica da
+   coluna de folgas. */
+.cel.sem-ruim{box-shadow:inset 0 -3px 0 var(--vermelho)}
+.cel.sem-ruim{background:rgba(179,58,58,.06)!important}
+.cel.sem-ruim.sem-ini{box-shadow:inset 0 -3px 0 var(--vermelho),inset 2px 0 0 var(--vermelho)}
+.cel.sem-ruim.sem-fim{box-shadow:inset 0 -3px 0 var(--vermelho),inset -2px 0 0 var(--vermelho)}
+.cel.sem-ruim.sem-ini.sem-fim{box-shadow:inset 0 -3px 0 var(--vermelho),inset 2px 0 0 var(--vermelho),inset -2px 0 0 var(--vermelho)}
+/* o dia sugerido continua marcado, mas discreto, dentro da semana marcada */
 .cel.mv-para>button{outline:2px dashed var(--vermelho);outline-offset:1px}
-/* So' o contorno, sem bolinha junto: dois sinais na mesma celula de 30px
-   e' o mesmo excesso que ele apontou na versao de caixa. */
 /* o pisca-pisca de "apontar": chama o olho sem mudar o tamanho da celula */
 @keyframes apontaPisca{0%,100%{outline-color:transparent}50%{outline-color:var(--vermelho)}}
 .cel.apontado>button{outline:3px solid var(--vermelho);outline-offset:1px;
@@ -469,7 +473,8 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   /* O contorno de semana irregular nao vai para o papel. A folha do mural e'
      da equipe, nao diagnostico interno: ninguem precisa ler na parede que a
      escala dele estava errada antes de ser corrigida. Na tela continua. */
-  .cel.mv-de>button,.cel.mv-para>button{outline:none!important}
+  .cel.mv-para>button{outline:none!important}
+  .cel.sem-ruim{box-shadow:none!important;background:transparent!important}
   .cel.apontado>button{outline:none!important;animation:none!important}
   #box-leg details{display:block!important}
   #box-leg details>summary{display:none!important}
@@ -4430,13 +4435,15 @@ function renderGrade(){
         const fgs=folgasSemCompleta(c.id,sm);
         if(piorSem===null||fgs<piorSem){piorSem=fgs;rotPior=ds2[0]+'–'+ds2[ds2.length-1];}
       });
-      /* duas celulas por correcao, nao a semana inteira: de onde a folga sai e
-         onde ela entra. Ver o comentario do CSS .cel.mv-de. */
+      /* a semana errada, marcada por baixo; e dentro dela o dia sugerido */
       const mover=temTurno?movimentoDeFolga(c,sems):[];
-      const mvDe=new Map(), mvPara=new Map();
-      mover.forEach(m=>{
-        if(m.de!=null)mvDe.set(m.de,m);
-        mvPara.set(m.para,m);
+      const mvPara=new Map(); mover.forEach(m=>mvPara.set(m.para,m));
+      const semRuim=new Map();
+      if(temTurno)sems.forEach(sm=>{
+        const ds2=sm.filter(Boolean); if(!ds2.length)return;
+        if(!semanaJulgavel(c,sm))return;
+        if(folgasSemCompleta(c.id,sm)>=fmin)return;
+        ds2.forEach((d,k)=>semRuim.set(d,{ini:k===0,fim:k===ds2.length-1}));
       });
       const vem=domSegEntrada(c.id), vemSeq=seqEntrada(c.id);
       const foraCob=c.contaCob===false;
@@ -4450,15 +4457,15 @@ function renderGrade(){
         const fer=feriadoNoDia(d);
         const nm=fal?'FALTA':(af?af.nome:(v==='F'?'Folga':(v==='FER'?'Férias':turnoDe(v)?.nome+' '+turnoDe(v)?.inicio+'–'+turnoDe(v)?.fim)))
           +(fer?' · feriado: '+fer.nome:'');
-        h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}${mvDe.has(d)?' mv-de':''}${mvPara.has(d)?' mv-para':''}"
-          ${mvDe.has(d)?`title="Esta folga pode sair daqui e ir para o dia ${mvDe.get(d).para}, fechando a semana ${esc(mvDe.get(d).semana)}."`
-            :mvPara.has(d)?`title="${mvPara.get(d).de!=null?`Dia sugerido para a folga que sai do dia ${mvPara.get(d).de}`:'Dia sugerido para uma folga a mais'} — fecha a semana ${esc(mvPara.get(d).semana)}."`:''}>
+        h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}${(()=>{const r=semRuim.get(d); return r? ' sem-ruim'+(r.ini?' sem-ini':'')+(r.fim?' sem-fim':'') : '';})()}${mvPara.has(d)?' mv-para':''}"
+          ${mvPara.has(d)?`title="${mvPara.get(d).de!=null?`Dia sugerido para a folga, que sai do dia ${mvPara.get(d).de}`:'Dia sugerido para uma folga a mais'} — fecha a semana ${esc(mvPara.get(d).semana)}."`
+            :semRuim.has(d)?`title="Semana abaixo do mínimo de ${fmin} folgas."`:''}>
           <button class="${cls}${ehMan(c.id,d)?' man':''}" style="${fal?'':estCel(v)}"
             title="${esc(c.nome)} · dia ${d} (${DIAS[dsem(d)]}) · ${esc(nm)}${ehMan(c.id,d)?' · ajuste manual':''}"
             onclick="clicarCel('${c.id}',${d})">${fal?'!':rotCel(v)}</button></td>`;
       }
       h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b></td>
-          <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${fg} folga(s) no mês. A semana com menos folgas é a de ${esc(rotPior)}, com ${piorSem===null?'—':piorSem} — o mínimo é ${fmin} por semana.${mover.length?' Na linha: círculo amarelo na folga que pode sair, vermelho tracejado no dia que deve recebê-la.':''}">
+          <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${fg} folga(s) no mês. A semana com menos folgas é a de ${esc(rotPior)}, com ${piorSem===null?'—':piorSem} — o mínimo é ${fmin} por semana.${semRuim.size?' A semana irregular está marcada na linha, e o dia sugerido para a folga vem tracejado dentro dela.':''}">
             <b class="${piorSem!==null&&piorSem<fmin&&temTurno?'ruim':(temTurno?'ok':'')}">${fg}</b><br>
             <span style="font-size:9px;color:var(--fraco)">${(piorSem===null||!temTurno)?'':'mín '+piorSem+'/sem'}</span></td>
           <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${sq} dia(s) seguidos sem folga, no máximo ${mx}.${vemSeq?` A contagem não começa no dia 1 — ele emenda ${vemSeq} dia(s) já trabalhado(s) no fim de ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:''}">
