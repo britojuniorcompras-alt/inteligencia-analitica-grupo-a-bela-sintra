@@ -173,44 +173,53 @@ body.imp-relato #relatorio{display:block}
 body.imp-relato main,body.imp-relato #p-escala{display:block!important;
   padding:0!important;margin:0!important;max-width:none!important;width:auto!important}
 body.imp-relato{font-size:10pt;line-height:1.35}
-body.imp-relato #box-grade,body.imp-relato #box-leg,body.imp-relato #cartoes,
-body.imp-relato .nao-imp,body.imp-relato #esc-avisos,body.imp-relato #box-semcurta{display:none!important}
-.rl-folha{page-break-after:always;color:#1b2a33;font-family:inherit}
-.rl-folha:last-child{page-break-after:auto}
-.rl-marca{letter-spacing:.14em;text-transform:uppercase;font-size:8pt;color:#6b7a83;margin-bottom:6px}
+/* No relatorio sai o relatorio e mais nada. Listar um por um o que esconder
+   deixava sobrar coisa ocupando folha: o cabecalho do app saia na pagina 1 e
+   empurrava o dia 1 para a 2. Inverti — escondo tudo menos o caminho ate ele,
+   nivel por nivel, do body ate o painel. */
+body.imp-relato>*:not(main){display:none!important}
+body.imp-relato main>*:not(#p-escala){display:none!important}
+body.imp-relato #p-escala>*:not(#relatorio){display:none!important}
+/* quebra ANTES de cada folha, nao depois: "depois" na ultima gera uma pagina
+   em branco no fim, e era de la' que vinham as folhas a mais da contagem */
+.rl-folha{page-break-before:always;break-before:page;color:#1b2a33;font-family:inherit}
+.rl-folha:first-child{page-break-before:auto;break-before:auto}
+.rl-marca{letter-spacing:.14em;text-transform:uppercase;font-size:8.5pt;color:#4a5a63;margin-bottom:6px}
 .rl-dom,.rl-dm2 .rl-td,.rl-dm2 .rl-tw{color:#b33a3a}
-.rl-set{font-size:7.5pt;letter-spacing:.1em;text-transform:uppercase;color:#9aa7ae;margin:8px 0 3px;font-weight:700}
-.rl-sx{font-size:6.5pt;letter-spacing:.08em;text-transform:uppercase;color:#aab5bb;margin:4px 0 1px;font-weight:700}
-.rl-ch{font-size:10pt;letter-spacing:.12em;text-transform:uppercase;padding:7px 10px;
-  border-radius:6px;margin-bottom:8px;font-weight:700}
+.rl-set{font-size:8.5pt;letter-spacing:.1em;text-transform:uppercase;color:#1b4965;margin:6px 0 2px;font-weight:700}
+.rl-sx{font-size:7.5pt;letter-spacing:.08em;text-transform:uppercase;color:#1b4965;margin:5px 0 1px;font-weight:700}
+.rl-ch{font-size:10pt;letter-spacing:.12em;text-transform:uppercase;padding:5px 10px;
+  border-radius:6px;margin-bottom:6px;font-weight:700}
 .rl-ht{background:#2e7d5b;color:#fff}.rl-hf{background:#8a97a0;color:#fff}
 .rl-cols{display:flex;gap:18px}.rl-col{flex:1}
-.rl-vt{color:#2e7d5b}.rl-vf{color:#8a97a0}
+.rl-vt{color:#1f5c44}.rl-vf{color:#4a5a63}
 /* 1 — uma página por dia */
-.rl-m1 .rl-cab{border-bottom:3px solid #1b4965;padding-bottom:7px;margin-bottom:12px}
-.rl-m1 .rl-num{font-size:46pt;line-height:.9;font-weight:700;color:#1b4965}
-.rl-m1 .rl-sem{font-size:15pt;margin-top:2px}
-.rl-placar{display:flex;gap:9px;margin:12px 0 14px}
-.rl-cx{flex:1;border-radius:10px;padding:9px 12px}
-.rl-cx .rl-n{font-size:24pt;font-weight:700;line-height:1}
+.rl-m1 .rl-cab{border-bottom:3px solid #1b4965;padding-bottom:5px;margin-bottom:9px}
+.rl-m1 .rl-num{font-size:38pt;line-height:.9;font-weight:700;color:#1b4965}
+.rl-m1 .rl-sem{font-size:13.5pt;margin-top:2px}
+.rl-placar{display:flex;gap:9px;margin:9px 0 10px}
+.rl-cx{flex:1;border-radius:10px;padding:7px 11px}
+.rl-cx .rl-n{font-size:20pt;font-weight:700;line-height:1}
 .rl-cx .rl-r{font-size:9pt;letter-spacing:.1em;text-transform:uppercase}
 .rl-ct{background:#e8f3ee;color:#1f5c44}.rl-cf{background:#f0f2f3;color:#4a5a63}
 .rl-ca{background:#fdf3e3;color:#8a6418}
-.rl-lin{display:flex;justify-content:space-between;align-items:baseline;
-  padding:4px 9px;border-bottom:1px solid #e3e8ea;font-size:10.5pt}
-.rl-lin span{font-size:8.5pt;color:#6b7a83}
+/* nome em cima, sozinho na largura toda, e cargo embaixo: lado a lado o cargo
+   roubava espaco e o nome quebrava em duas linhas tortas no meio */
+.rl-lin{padding:3px 9px;border-bottom:1px solid #e3e8ea;font-size:13pt;line-height:1.2}
+.rl-lin b{display:block}
+.rl-lin span{display:block;font-size:9pt;color:#4a5a63;line-height:1.3}
 /* 2 — dois dias por folha */
-.rl-m2{display:flex;flex-direction:column;min-height:255mm}
+.rl-m2{display:flex;flex-direction:column;min-height:250mm}
 .rl-bloco{flex:1;border-bottom:1px dashed #c9d2d7;padding-bottom:8px;margin-bottom:10px}
 .rl-bloco:last-child{border-bottom:0}
 .rl-l1{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid #1b4965;
   padding-bottom:5px;margin-bottom:8px}
-.rl-m2 .rl-num{font-size:26pt;font-weight:700;color:#1b4965;line-height:1}
+.rl-m2 .rl-num{font-size:21pt;font-weight:700;color:#1b4965;line-height:1}
 .rl-m2 .rl-sem{font-size:12pt}
 .rl-pl{margin-left:auto;font-size:9pt}.rl-pl b{font-size:13pt}
-.rl-n2{font-size:9.5pt;padding:2.5px 8px;border-bottom:1px solid #eef1f2;
+.rl-n2{font-size:10.5pt;padding:2px 7px;border-bottom:1px solid #eef1f2;
   display:flex;justify-content:space-between}
-.rl-n2 span{color:#8a97a0;font-size:7.5pt}
+.rl-n2 span{color:#52636c;font-size:8.5pt}
 /* 3 — semana por folha */
 .rl-semana{display:flex;gap:6px;margin-top:10px}
 .rl-dcol{flex:1;border:1px solid #dde4e7;border-radius:8px;overflow:hidden}
@@ -218,28 +227,28 @@ body.imp-relato .nao-imp,body.imp-relato #esc-avisos,body.imp-relato #box-semcur
 .rl-dtopo{background:#1b4965;color:#fff;padding:6px 8px}
 .rl-dtopo.rl-dm{background:#8a2f2f}
 .rl-dn{font-size:17pt;font-weight:700;line-height:1}
-.rl-dw{font-size:7.5pt;letter-spacing:.1em}
-.rl-cont{background:#f3f7f5;padding:4px 8px;font-size:7.5pt;border-bottom:1px solid #dde4e7}
+.rl-dw{font-size:8pt;letter-spacing:.1em}
+.rl-cont{background:#f3f7f5;padding:4px 8px;font-size:8.5pt;color:#28404d;border-bottom:1px solid #dde4e7}
 .rl-cont b{font-size:10pt}
 .rl-grupo{padding:4px 8px}
-.rl-gt{font-size:7pt;letter-spacing:.1em;text-transform:uppercase;color:#2e7d5b;
+.rl-gt{font-size:8pt;letter-spacing:.1em;text-transform:uppercase;color:#1f5c44;
   font-weight:700;margin-bottom:2px}
-.rl-gf{color:#8a97a0}
-.rl-p{font-size:7.8pt;line-height:1.5}
-.rl-p i{color:#9aa7ae;font-style:normal;font-size:7pt}
+.rl-gf{color:#4a5a63}
+.rl-p{font-size:9.5pt;line-height:1.5}
+.rl-p i{color:#5a6a73;font-style:normal;font-size:8pt}
 .rl-div{border-top:1px dashed #c9d2d7;margin:5px 0}
 /* 4 — cartões */
 .rl-grade{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.rl-cart{border:1px solid #dde4e7;border-radius:10px;padding:9px 11px;height:125mm}
+.rl-cart{border:1px solid #dde4e7;border-radius:10px;padding:9px 11px;height:119mm}
 .rl-ct2{display:flex;align-items:baseline;gap:8px;border-bottom:1px solid #e3e8ea;
   padding-bottom:5px;margin-bottom:6px}
 .rl-cn{font-size:22pt;font-weight:700;color:#1b4965;line-height:1}
 .rl-cw{font-size:9.5pt}
 .rl-cp{margin-left:auto;font-size:8pt;text-align:right}.rl-cp b{font-size:12pt}
 .rl-duas{display:flex;gap:10px}.rl-cl{flex:1}
-.rl-ch4{font-size:7.5pt;letter-spacing:.1em;text-transform:uppercase;font-weight:700;
-  color:#2e7d5b;border-bottom:2px solid #2e7d5b;padding-bottom:2px;margin-bottom:4px}
-.rl-f4{color:#8a97a0;border-color:#8a97a0}
+.rl-ch4{font-size:8.5pt;letter-spacing:.1em;text-transform:uppercase;font-weight:700;
+  color:#1f5c44;border-bottom:2px solid #2e7d5b;padding-bottom:2px;margin-bottom:4px}
+.rl-f4{color:#4a5a63;border-color:#8a97a0}
 /* 5 — mês em lista */
 /* Grade de duas colunas, nao column-count: dentro do app o multi-coluna se
    fragmentava e o "mes inteiro" virava 16 folhas em vez de 2. Grade quebra
@@ -248,30 +257,30 @@ body.imp-relato .nao-imp,body.imp-relato #esc-avisos,body.imp-relato #box-semcur
 .rl-d{break-inside:avoid;margin-bottom:9px;padding-bottom:7px;border-bottom:1px solid #e8edef}
 .rl-dt{display:flex;align-items:baseline;gap:6px;margin-bottom:3px}
 .rl-dn5{font-size:13pt;font-weight:700;color:#1b4965}
-.rl-dw5{font-size:8pt;color:#6b7a83;letter-spacing:.08em;text-transform:uppercase}
+.rl-dw5{font-size:8.5pt;color:#4a5a63;letter-spacing:.08em;text-transform:uppercase}
 .rl-dc{margin-left:auto;font-size:8pt}
-.rl-dc b{color:#2e7d5b}.rl-dc i{color:#8a97a0;font-style:normal}
-.rl-r5{font-size:8pt;line-height:1.45;margin-top:1px}
-.rl-et{color:#2e7d5b;font-weight:700}.rl-ef{color:#8a97a0;font-weight:700}
+.rl-dc b{color:#1f5c44}.rl-dc i{color:#4a5a63;font-style:normal}
+.rl-r5{font-size:9.5pt;line-height:1.5;margin-top:1px}
+.rl-et{color:#2e7d5b;font-weight:700}.rl-ef{color:#4a5a63;font-weight:700}
 .rl-m5 .rl-sx{color:#1b4965}
 /* 6 — só os números */
 .rl-h1{font-size:19pt;margin:6px 0 2px;font-weight:700}
-.rl-sub{font-size:9.5pt;color:#6b7a83;margin-bottom:12px}
+.rl-sub{font-size:9.5pt;color:#4a5a63;margin-bottom:12px}
 .rl-tab{border-collapse:collapse;width:100%;font-size:8.5pt}
-.rl-tab th{text-align:center;font-size:7pt;letter-spacing:.08em;text-transform:uppercase;
-  color:#6b7a83;border-bottom:1.5px solid #1b4965;padding:4px 3px;font-weight:700}
+.rl-tab th{text-align:center;font-size:7.5pt;letter-spacing:.08em;text-transform:uppercase;
+  color:#33454f;border-bottom:1.5px solid #1b4965;padding:4px 3px;font-weight:700}
 .rl-tab th.rl-esq{text-align:left}
 .rl-tab td{padding:3px;border-bottom:1px solid #eef1f2;text-align:center}
 .rl-td{font-weight:700;color:#1b4965;width:22px;text-align:left!important}
-.rl-tw{color:#6b7a83;font-size:7.5pt;width:30px;text-align:left!important}
-.rl-tn{width:26px;font-weight:600}.rl-tf{width:26px;color:#9aa7ae}
+.rl-tw{color:#4a5a63;font-size:8pt;width:30px;text-align:left!important}
+.rl-tn{width:26px;font-weight:600}.rl-tf{width:26px;color:#5a6a73}
 .rl-gs{border-left:1px solid #e3e8ea}
 .rl-barra{background:#e8f3ee;height:10px;border-radius:3px;position:relative}
 .rl-barra i{position:absolute;left:0;top:0;bottom:0;background:#2e7d5b;border-radius:3px;display:block}
 .rl-rod{display:flex;gap:14px;margin-top:12px;font-size:8.5pt;flex-wrap:wrap}
 .rl-kpi{background:#f3f7f5;border-radius:8px;padding:8px 12px}
 .rl-kpi b{display:block;font-size:16pt;color:#1b4965;line-height:1.1}
-.rl-kpi span{font-size:7.5pt;color:#6b7a83}
+.rl-kpi span{font-size:8pt;color:#4a5a63}
 .cel button.f{background:var(--folga);color:var(--folga-tx)}
 .cel button.fer{background:var(--ferias);color:var(--ferias-tx)}
 /* Tamanho da grade. O mês de 31 dias cabe inteiro no compacto; nos outros
@@ -3322,6 +3331,64 @@ function paginaPara(papel){
    mesmo painel de impressão que já existe, então o "De quem" dele — todos, um
    setor ou uma pessoa — já é a escolha de setor, sem controle novo. */
 
+/* ============ ORDEM DE POSTO ============
+   Ideia dele em 07/12: "se quiser manter por ordem hierárquica". No papel que
+   vai para o patrão, listar o gerente embaixo do cumim só porque o alfabeto
+   mandou não ajuda ninguém a ler a casa.
+
+   A ordem sai do CARGO, por palavra-chave, e vale para qualquer setor: o
+   mesmo degrau de chefia existe no salão, na cozinha e no administrativo.
+   Dentro do mesmo posto, a senioridade desempata (sênior > pleno > júnior, e
+   os números romanos dos cozinheiros), e só então o alfabeto.
+
+   Se algum cargo ficar no degrau errado, é uma linha nesta lista. */
+const POSTOS=[
+  [1,/propriet|s[oó]cio/i],
+  [2,/ger[eê]nc|gerente/i],
+  [3,/chefe|chef\b/i],
+  [4,/ma[iî]tre/i],
+  [5,/supervisor|encarregad/i],
+  [6,/sommelier/i],
+  [7,/barman|bartender|barlady/i],
+  [8,/cozinheir|confeiteir|padeir|chapeir|copeir|caixa|almoxarife|comprador|t[eé]cnic|assist|analista|saladeir/i],
+  [9,/gar[cç]o/i],
+  [10,/cumim|commis/i],
+  [11,/auxiliar|ajudante|operador|manobrista|porteir|limpeza/i],
+  [12,/aprendiz|estagi/i],
+];
+const ROMANOS={i:1,ii:2,iii:3,iv:4,v:5,vi:6,vii:7,viii:8,ix:9,x:10};
+function postoDe(cargo){
+  const t=String(cargo||'');
+  let posto=50;
+  for(const [n,re] of POSTOS){ if(re.test(t)){posto=n;break;} }
+  /* senioridade: quanto maior, mais alto na lista */
+  let sen=0;
+  if(/s[eê]nior|sr\b/i.test(t))sen=3;
+  else if(/plen/i.test(t))sen=2;
+  else if(/j[uú]nior|jr\b/i.test(t))sen=1;
+  const rom=t.match(/\b([ivxl]+)\s*$/i);
+  if(rom){
+    /* "COZINHEIRO (A) l" esta' cadastrado com L minusculo no lugar do I — em
+       numero romano L seria 50, o que jogaria o mais junior para o topo. No
+       fim de um cargo, um "l" sozinho e' o algarismo 1. */
+    const k=rom[1].toLowerCase()==='l' ? 'i' : rom[1].toLowerCase();
+    if(ROMANOS[k])sen=Math.max(sen,ROMANOS[k]);
+  }
+  return [posto,-sen];
+}
+/* setor na ordem do cadastro, depois posto, depois senioridade, depois nome */
+function ordemHierarquica(D_setores){
+  const ordem={}; (D_setores||D.setores).forEach((st,i)=>ordem[st.id]=i);
+  return (a,b)=>{
+    const ca=a.c||a, cb=b.c||b;
+    const d=(ordem[ca.setorId]??99)-(ordem[cb.setorId]??99); if(d)return d;
+    const pa=postoDe(ca.cargo), pb=postoDe(cb.cargo);
+    if(pa[0]!==pb[0])return pa[0]-pb[0];
+    if(pa[1]!==pb[1])return pa[1]-pb[1];
+    return String(ca.nome).localeCompare(String(cb.nome),'pt-BR');
+  };
+}
+
 function dadosRelato(){
   const n=nDias(), out=[];
   const time=EQ().filter(c=>{
@@ -3330,9 +3397,7 @@ function dadosRelato(){
     if(FILTRO.tipo==='pessoa')return c.id===FILTRO.id;
     return true;
   });
-  const ordem={}; D.setores.forEach((s,i)=>ordem[s.id]=i);
-  const porSetor=(a,b)=>(ordem[a.setorId]??99)-(ordem[b.setorId]??99)
-                        ||String(a.nome).localeCompare(String(b.nome),'pt-BR');
+  const porSetor=ordemHierarquica();
   for(let d=1;d<=n;d++){
     const trab=[],folga=[],afast=[];
     time.slice().sort(porSetor).forEach(c=>{
@@ -3652,11 +3717,8 @@ function baixarExcel(){
     x.folga.forEach(r=>marca(r,'folga'));
     x.afast.forEach(r=>marca(r,'afast'));
   });
-  const ordem={}; D.setores.forEach((st,i)=>ordem[st.id]=i);
   const a3=[['Setor','Colaborador','Cargo','Dias trabalhados','Folgas','Afastado']];
-  Object.values(porPessoa)
-    .sort((p,q)=>(ordem[p.c.setorId]??99)-(ordem[q.c.setorId]??99)
-                 ||String(p.c.nome).localeCompare(String(q.c.nome),'pt-BR'))
+  Object.values(porPessoa).sort(ordemHierarquica())
     .forEach(p=>a3.push([nomeSet(p.c.setorId),capNome(p.c.nome),p.c.cargo||'',
                          p.trab,p.folga,p.afast]));
 
