@@ -1662,9 +1662,21 @@ function horasSemCompleta(c,sem,ym){
   semanaCompleta(sem,ym).forEach(p=>{ if(trabalhaEm(c,p))t+=turnoDe(valorEm(c,p))?.horas||0; });
   return h1(t);
 }
+/* Um dia anterior ao primeiro mes da escala nao e' folga: e' dia que ninguem
+   montou. Celula vazia conta como 'F' neste app, entao a semana de 28/12 a
+   3/01 aparecia com "4 folgas" para a casa inteira — descanso que nao houve.
+   Ele viu isso no cartao em 07/12: "acho que isso e' erro, muita folga nos
+   funcionarios". Estava certo. */
+function foraDoPeriodo(p){
+  const ini=mesInicio();
+  return !!(ini && p && p.ym < ini);
+}
+function semanaParcial(sem,ym){
+  return semanaCompleta(sem,ym).some(foraDoPeriodo);
+}
 function folgasSemCompleta(c,sem,ym){
   let n=0;
-  semanaCompleta(sem,ym).forEach(p=>{ if(valorEm(c,p)==='F')n++; });
+  semanaCompleta(sem,ym).forEach(p=>{ if(!foraDoPeriodo(p)&&valorEm(c,p)==='F')n++; });
   return n;
 }
 /* o ciclo legal é "folga em domingo ao menos uma vez a cada N semanas";
@@ -5403,6 +5415,7 @@ function renderCartoes(){
     : `Semana <b>${ds[0]}–${ds[ds.length-1]} de ${rotMes()}</b>`;
   el.innerHTML=`<div class="nota">${rotulo}.`
     +(fora.length?` ${fora.length} dia(s) dessa semana caem em ${esc(rotMesDe(fora[0].ym))} — estão aqui com a data em cinza, porque a semana da jornada não começa no dia 1.`:'')
+    +(dias.some(foraDoPeriodo)?` <b>Esses dias são anteriores ao início da escala (${esc(rotMesDe(mesInicio()))})</b>: não há escala montada neles, então aparecem com “—” e não contam como folga.`:'')
     +`</div>`
   +setoresVis().map(st=>{
     const time=timeDe(st.id);if(!time.length)return'';
@@ -5410,13 +5423,24 @@ function renderCartoes(){
     <div class="grade g2">${time.map(c=>{
       const hs=horasSemCompleta(c.id,sem), jor=c.jornada||D.cfg.jornada, pc=Math.min(100,hs/jor*100);
       const fg=folgasSemCompleta(c.id,sem), fmin=D.cfg.folgasMin||2;
-      return `<div class="pes"><h4>${esc(c.nome)}</h4><div class="fn">${esc(c.cargo)||'—'} · ${hs}h de ${jor}h · <span style="color:${fg<fmin?'var(--vermelho)':'var(--fraco)'}">${fg} folga(s)</span></div>
+      /* semana que comeca antes do inicio da escala nao vale para o minimo:
+         mostrar "0 folga(s)" em vermelho ali seria alarme falso */
+      const parcial=semanaParcial(sem);
+      const selo=parcial
+        ? `<span style="color:var(--fraco)" title="Esta semana começa antes do início da escala, então não vale para o mínimo de ${fmin} folgas">semana parcial</span>`
+        : `<span style="color:${fg<fmin?'var(--vermelho)':'var(--fraco)'}">${fg} folga(s)</span>`;
+      return `<div class="pes"><h4>${esc(c.nome)}</h4><div class="fn">${esc(c.cargo)||'—'} · ${hs}h de ${jor}h · ${selo}</div>
       <div class="mini7">${dias.map((p,i)=>{
         const v=valorEm(c.id,p),t=turnoDe(v);
-        const tx=ehAfast(v)?esc(TIPOS_AF[v.slice(3)]?.cod||'AF')
-          :(v==='F'?'Folga':(v==='FER'?'Férias':esc(t?.inicio||'')+'<br>'+esc(t?.fim||'')));
+        const antes=foraDoPeriodo(p);
+        const tx=antes?'—'
+          :(ehAfast(v)?esc(TIPOS_AF[v.slice(3)]?.cod||'AF')
+          :(v==='F'?'Folga':(v==='FER'?'Férias':esc(t?.inicio||'')+'<br>'+esc(t?.fim||''))));
         const rot=p.fora?`${DC[i]} ${p.d}/${p.ym.slice(5)}`:`${DC[i]} ${p.d}`;
-        return `<div class="${(v==='F'||v==='FER')?'f':''}"${p.fora?' style="opacity:.62" title="Dia de '+esc(rotMesDe(p.ym))+', mostrado porque faz parte desta semana"':''}><b>${rot}</b>${tx}</div>`;}).join('')}</div>
+        const dica=antes
+          ? 'Antes do início da escala ('+esc(rotMesDe(mesInicio()))+'): não há escala montada aqui, então não é folga'
+          : (p.fora?'Dia de '+esc(rotMesDe(p.ym))+', mostrado porque faz parte desta semana':'');
+        return `<div class="${(!antes&&(v==='F'||v==='FER'))?'f':''}"${(p.fora||antes)?' style="opacity:'+(antes?'.42':'.62')+'" title="'+dica+'"':''}><b>${rot}</b>${tx}</div>`;}).join('')}</div>
       <div class="barrinha"><div style="width:${pc}%;background:${hs>jor?'var(--vermelho)':(hs<jor-0.05?'var(--amarelo)':'var(--verde)')}"></div></div></div>`;
     }).join('')}</div></div>`;}).join('');
 }
