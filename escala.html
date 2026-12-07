@@ -4594,10 +4594,21 @@ function renderSemanasCurtas(){
   const curto=n=>{const p=String(n||'').split(/\s+/);
     const seg=p.slice(1).find(w=>!/^(de|da|do|dos|das|e)$/i.test(w));
     return seg?p[0]+' '+seg:p[0];};
-  let h=`<div class="nota at" style="margin-bottom:10px">
-    <b>${L.length} semana(s) abaixo do mínimo de ${D.cfg.folgasMin||2} folgas.</b>
-    O mínimo é por <b>semana</b>, não por mês — dá para fechar o mês certo e ter uma semana irregular.
-    Clique em <b>Apontar</b> para a grade ir até o lugar.</div>
+  /* Recolhida por padrao: ela mora logo acima da grade e, com dez linhas,
+     empurrava a escala para fora da tela — que e' justamente o que ele estava
+     tentando olhar. Aberta ou fechada fica gravado, entao o app abre do jeito
+     que ele deixou. */
+  const aberto=!!D.cfg.semCurtaAberto;
+  let h=`<div class="nota at" style="margin-bottom:${aberto?'10px':'0'};display:flex;
+      align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer"
+      onclick="alternarSemCurta()" title="Clique para ${aberto?'recolher':'abrir'}">
+    <b style="flex:1;min-width:200px">${L.length} semana(s) abaixo do mínimo de ${D.cfg.folgasMin||2} folgas</b>
+    <button class="btn mini ${aberto?'sec':'terr'}" onclick="event.stopPropagation();alternarSemCurta()">
+      ${aberto?'Recolher':'Ver e corrigir'}</button></div>
+    <div style="display:${aberto?'block':'none'}">
+    <p style="font-size:12px;color:var(--fraco);margin:0 0 8px">
+      O mínimo é por <b>semana</b>, não por mês — dá para fechar o mês certo e ter uma semana irregular.
+      <b>Apontar</b> leva a grade até o lugar e pisca a semana.</p>
     <div class="rolar"><table><thead><tr>
       <th>Quem</th><th style="text-align:center">Semana</th>
       <th style="text-align:center">Folgas</th><th>Dia sugerido para a folga</th>
@@ -4622,7 +4633,13 @@ function renderSemanasCurtas(){
         ${m?`<button class="btn mini terr" onclick="darFolgaSugerida('${x.c.id}',${m.d})">Folga dia ${m.d}</button>`:''}
       </td></tr>`;
   });
-  el.innerHTML=h+`</tbody></table></div>`;
+  el.innerHTML=h+`</tbody></table></div></div>`;
+}
+function alternarAvisos(){
+  D.cfg.avisosAberto=!D.cfg.avisosAberto; salvar(); renderEscAvisos();
+}
+function alternarSemCurta(){
+  D.cfg.semCurtaAberto=!D.cfg.semCurtaAberto; salvar(); renderSemanasCurtas();
 }
 
 function renderEscAvisos(){
@@ -4647,13 +4664,23 @@ function renderEscAvisos(){
       <b>${esc(curto(x.c.nome))}</b>
       ${x.m.map(d=>`<span style="color:var(--vermelho);font-weight:700">${d.tem}</span>
         <span style="color:var(--fraco)">${esc(d.q)}${d.lim?` (máx ${d.lim})`:''}</span>`).join(' · ')}</span>`;
-  el.innerHTML=`<div class="nota at">
-    <b>${fora.length} pessoa(s) fora do limite:</b><br>
-    <div style="margin-top:6px;line-height:1.9">${fora.slice(0,12).map(linha).join('')}
-      ${fora.length>12?`<span style="color:var(--fraco)">e mais ${fora.length-12}</span>`:''}</div>
-    <button class="btn mini terr" style="margin-top:8px" onclick="setGradeOrdem('problema')">Trazer para o topo da grade</button>
-    <button class="btn mini sec" style="margin-top:8px" onclick="irPara('sugestoes')">Ver como corrigir</button>
-    ${furos?`<div style="font-size:11px;color:var(--fraco);margin-top:7px">Além disso faltam pessoas em ${furos} turno(s) — isso é cobertura, não risco trabalhista.</div>`:''}
+  /* Recolhivel como a lista de semanas curtas: os dois avisos moram logo acima
+     da grade e juntos empurravam a escala para fora da tela — que e' o que ele
+     estava tentando ver. Fechados, viram uma linha cada. */
+  const ab=!!D.cfg.avisosAberto;
+  el.innerHTML=`<div class="nota at" style="margin-bottom:${ab?'10px':'0'}">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer"
+         onclick="alternarAvisos()" title="Clique para ${ab?'recolher':'abrir'}">
+      <b style="flex:1;min-width:200px">${fora.length} pessoa(s) fora do limite</b>
+      <button class="btn mini ${ab?'sec':'terr'}" onclick="event.stopPropagation();alternarAvisos()">
+        ${ab?'Recolher':'Ver quem'}</button></div>
+    <div style="display:${ab?'block':'none'}">
+      <div style="margin-top:6px;line-height:1.9">${fora.slice(0,12).map(linha).join('')}
+        ${fora.length>12?`<span style="color:var(--fraco)">e mais ${fora.length-12}</span>`:''}</div>
+      <button class="btn mini terr" style="margin-top:8px" onclick="setGradeOrdem('problema')">Trazer para o topo da grade</button>
+      <button class="btn mini sec" style="margin-top:8px" onclick="irPara('sugestoes')">Ver como corrigir</button>
+      ${furos?`<div style="font-size:11px;color:var(--fraco);margin-top:7px">Além disso faltam pessoas em ${furos} turno(s) — isso é cobertura, não risco trabalhista.</div>`:''}
+    </div>
   </div>`;
 }
 function renderCobSemana(){
