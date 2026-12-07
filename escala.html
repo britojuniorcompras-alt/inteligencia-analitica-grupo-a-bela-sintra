@@ -143,12 +143,22 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
    vermelhos aqui, mas a folga semanal — que e' a de maior peso legal — so'
    aparecia no aviso acima da grade, que sai da tela quando ele rola para
    dentro dela. 24 semanas irregulares passaram assim. */
-.cel.sem-curta>button{box-shadow:inset 0 -3px 0 var(--vermelho)}
+/* Contorno da semana irregular, pedido dele em 07/12: uma linha em volta da
+   semana inteira, nao um tracinho por celula. Vermelho = semana abaixo do
+   minimo. Amarelo = semana com folga sobrando, marcada so' em quem TEM uma
+   semana vermelha — e' de la' que sai a folga que falta. A correcao fica
+   obvia no olho: tirar do amarelo, por no vermelho.
+   box-shadow inset no td para nao mexer em largura e nao desalinhar a grade. */
+.cel.sem-marca{box-shadow:inset 0 3px 0 var(--mc),inset 0 -3px 0 var(--mc)}
+.cel.sem-marca.sem-ini{box-shadow:inset 0 3px 0 var(--mc),inset 0 -3px 0 var(--mc),inset 3px 0 0 var(--mc)}
+.cel.sem-marca.sem-fim{box-shadow:inset 0 3px 0 var(--mc),inset 0 -3px 0 var(--mc),inset -3px 0 0 var(--mc)}
+.cel.sem-marca.sem-ini.sem-fim{box-shadow:inset 0 0 0 3px var(--mc)}
+.cel.sem-falta{--mc:var(--vermelho)}
+.cel.sem-sobra{--mc:var(--amarelo)}
 /* o pisca-pisca de "apontar": chama o olho sem mudar o tamanho da celula */
 @keyframes apontaPisca{0%,100%{outline-color:transparent}50%{outline-color:var(--vermelho)}}
 .cel.apontado>button{outline:3px solid var(--vermelho);outline-offset:1px;
   animation:apontaPisca .55s ease-in-out 4}
-.cel.sem-curta>button:hover{box-shadow:inset 0 -3px 0 var(--vermelho),0 2px 6px rgba(0,0,0,.14)}
 tbody tr:hover td{background:var(--zebra)}
 .cel button.f{background:var(--folga);color:var(--folga-tx)}
 .cel button.fer{background:var(--ferias);color:var(--ferias-tx)}
@@ -455,6 +465,12 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
      tela (ver, cor, ordem, tamanho) não têm serventia impressos, e as regras
      escritas da legenda ocupavam meia folha sem ninguém ler no mural. */
   #visual,#leg-regras,#box-versoes,#painel-copia{display:none!important}
+  #esc-avisos,#box-semcurta{display:none!important}
+  /* O contorno de semana irregular nao vai para o papel. A folha do mural e'
+     da equipe, nao diagnostico interno: ninguem precisa ler na parede que a
+     escala dele estava errada antes de ser corrigida. Na tela continua. */
+  .cel.sem-marca{box-shadow:none!important}
+  .cel.apontado>button{outline:none!important;animation:none!important}
   #box-leg details{display:block!important}
   #box-leg details>summary{display:none!important}
   #box-leg #legenda{margin-top:0!important}
@@ -4407,14 +4423,21 @@ function renderGrade(){
          nada. Sem escala, a coluna volta a ser so' a contagem. */
       let temTurno=false; for(let d=1;d<=n&&!temTurno;d++){const vv=getE(c.id,d);
         if(vv&&vv!=='F'&&vv!=='FER'&&!ehAfast(vv))temTurno=true;}
-      const semCurta=new Set(); let piorSem=null, rotPior='';
+      /* duas listas: a semana onde falta folga e a onde sobra. A de sobra so'
+         vale marcar em quem tem alguma faltando — senao uma semana de 3 folgas
+         e' so' uma semana boa, nao um problema a resolver. */
+      const marcaFalta=new Map(), marcaSobra=new Map();
+      let piorSem=null, rotPior='';
       sems.forEach(sm=>{
         const ds2=sm.filter(Boolean); if(!ds2.length)return;
         if(!semanaJulgavel(c,sm))return;
         const fgs=folgasSemCompleta(c.id,sm);
         if(piorSem===null||fgs<piorSem){piorSem=fgs;rotPior=ds2[0]+'–'+ds2[ds2.length-1];}
-        if(fgs<fmin&&temTurno)ds2.forEach(d=>semCurta.add(d));
+        if(!temTurno)return;
+        const alvo = fgs<fmin ? marcaFalta : (fgs>fmin ? marcaSobra : null);
+        if(alvo)ds2.forEach((d,k)=>alvo.set(d,{ini:k===0,fim:k===ds2.length-1}));
       });
+      if(!marcaFalta.size)marcaSobra.clear();
       const vem=domSegEntrada(c.id), vemSeq=seqEntrada(c.id);
       const foraCob=c.contaCob===false;
       h+=`<tr data-cid="${c.id}"${foraCob?' class="fora-cob"':''}><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:4px 8px"
@@ -4427,13 +4450,15 @@ function renderGrade(){
         const fer=feriadoNoDia(d);
         const nm=fal?'FALTA':(af?af.nome:(v==='F'?'Folga':(v==='FER'?'Férias':turnoDe(v)?.nome+' '+turnoDe(v)?.inicio+'–'+turnoDe(v)?.fim)))
           +(fer?' · feriado: '+fer.nome:'');
-        h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}${semCurta.has(d)?' sem-curta':''}">
+        h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}${(()=>{const m=marcaFalta.get(d)||marcaSobra.get(d); if(!m)return '';
+            return ' sem-marca '+(marcaFalta.has(d)?'sem-falta':'sem-sobra')
+              +(m.ini?' sem-ini':'')+(m.fim?' sem-fim':'');})()}">
           <button class="${cls}${ehMan(c.id,d)?' man':''}" style="${fal?'':estCel(v)}"
             title="${esc(c.nome)} · dia ${d} (${DIAS[dsem(d)]}) · ${esc(nm)}${ehMan(c.id,d)?' · ajuste manual':''}"
             onclick="clicarCel('${c.id}',${d})">${fal?'!':rotCel(v)}</button></td>`;
       }
       h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b></td>
-          <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${fg} folga(s) no mês. A semana com menos folgas é a de ${esc(rotPior)}, com ${piorSem===null?'—':piorSem} — o mínimo é ${fmin} por semana.${semCurta.size?' Os dias dessa semana estão marcados em vermelho na linha.':''}">
+          <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${fg} folga(s) no mês. A semana com menos folgas é a de ${esc(rotPior)}, com ${piorSem===null?'—':piorSem} — o mínimo é ${fmin} por semana.${marcaFalta.size?' A semana sem folga suficiente está contornada em vermelho; a que tem folga sobrando, em amarelo — é de lá que a folga sai.':''}">
             <b class="${piorSem!==null&&piorSem<fmin&&temTurno?'ruim':(temTurno?'ok':'')}">${fg}</b><br>
             <span style="font-size:9px;color:var(--fraco)">${(piorSem===null||!temTurno)?'':'mín '+piorSem+'/sem'}</span></td>
           <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${sq} dia(s) seguidos sem folga, no máximo ${mx}.${vemSeq?` A contagem não começa no dia 1 — ele emenda ${vemSeq} dia(s) já trabalhado(s) no fim de ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:''}">
