@@ -164,6 +164,114 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
 .cel.apontado>button{outline:3px solid var(--vermelho);outline-offset:1px;
   animation:apontaPisca .55s ease-in-out 4}
 tbody tr:hover td{background:var(--zebra)}
+/* ============ RELATÓRIO ESCRITO ============
+   Na tela fica escondido; só existe para o papel. O desenho de cada modelo
+   nasceu dos seis exemplos que mandei para ele escolher em 07/12. */
+#relatorio{display:none}
+body.imp-relato #relatorio{display:block}
+/* o relatorio desenha o proprio papel: zero heranca de layout do app em volta */
+body.imp-relato main,body.imp-relato #p-escala{display:block!important;
+  padding:0!important;margin:0!important;max-width:none!important;width:auto!important}
+body.imp-relato{font-size:10pt;line-height:1.35}
+body.imp-relato #box-grade,body.imp-relato #box-leg,body.imp-relato #cartoes,
+body.imp-relato .nao-imp,body.imp-relato #esc-avisos,body.imp-relato #box-semcurta{display:none!important}
+.rl-folha{page-break-after:always;color:#1b2a33;font-family:inherit}
+.rl-folha:last-child{page-break-after:auto}
+.rl-marca{letter-spacing:.14em;text-transform:uppercase;font-size:8pt;color:#6b7a83;margin-bottom:6px}
+.rl-dom,.rl-dm2 .rl-td,.rl-dm2 .rl-tw{color:#b33a3a}
+.rl-set{font-size:7.5pt;letter-spacing:.1em;text-transform:uppercase;color:#9aa7ae;margin:8px 0 3px;font-weight:700}
+.rl-sx{font-size:6.5pt;letter-spacing:.08em;text-transform:uppercase;color:#aab5bb;margin:4px 0 1px;font-weight:700}
+.rl-ch{font-size:10pt;letter-spacing:.12em;text-transform:uppercase;padding:7px 10px;
+  border-radius:6px;margin-bottom:8px;font-weight:700}
+.rl-ht{background:#2e7d5b;color:#fff}.rl-hf{background:#8a97a0;color:#fff}
+.rl-cols{display:flex;gap:18px}.rl-col{flex:1}
+.rl-vt{color:#2e7d5b}.rl-vf{color:#8a97a0}
+/* 1 — uma página por dia */
+.rl-m1 .rl-cab{border-bottom:3px solid #1b4965;padding-bottom:7px;margin-bottom:12px}
+.rl-m1 .rl-num{font-size:46pt;line-height:.9;font-weight:700;color:#1b4965}
+.rl-m1 .rl-sem{font-size:15pt;margin-top:2px}
+.rl-placar{display:flex;gap:9px;margin:12px 0 14px}
+.rl-cx{flex:1;border-radius:10px;padding:9px 12px}
+.rl-cx .rl-n{font-size:24pt;font-weight:700;line-height:1}
+.rl-cx .rl-r{font-size:9pt;letter-spacing:.1em;text-transform:uppercase}
+.rl-ct{background:#e8f3ee;color:#1f5c44}.rl-cf{background:#f0f2f3;color:#4a5a63}
+.rl-ca{background:#fdf3e3;color:#8a6418}
+.rl-lin{display:flex;justify-content:space-between;align-items:baseline;
+  padding:4px 9px;border-bottom:1px solid #e3e8ea;font-size:10.5pt}
+.rl-lin span{font-size:8.5pt;color:#6b7a83}
+/* 2 — dois dias por folha */
+.rl-m2{display:flex;flex-direction:column;min-height:255mm}
+.rl-bloco{flex:1;border-bottom:1px dashed #c9d2d7;padding-bottom:8px;margin-bottom:10px}
+.rl-bloco:last-child{border-bottom:0}
+.rl-l1{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid #1b4965;
+  padding-bottom:5px;margin-bottom:8px}
+.rl-m2 .rl-num{font-size:26pt;font-weight:700;color:#1b4965;line-height:1}
+.rl-m2 .rl-sem{font-size:12pt}
+.rl-pl{margin-left:auto;font-size:9pt}.rl-pl b{font-size:13pt}
+.rl-n2{font-size:9.5pt;padding:2.5px 8px;border-bottom:1px solid #eef1f2;
+  display:flex;justify-content:space-between}
+.rl-n2 span{color:#8a97a0;font-size:7.5pt}
+/* 3 — semana por folha */
+.rl-semana{display:flex;gap:6px;margin-top:10px}
+.rl-dcol{flex:1;border:1px solid #dde4e7;border-radius:8px;overflow:hidden}
+.rl-dcol.rl-vazia{border:0}
+.rl-dtopo{background:#1b4965;color:#fff;padding:6px 8px}
+.rl-dtopo.rl-dm{background:#8a2f2f}
+.rl-dn{font-size:17pt;font-weight:700;line-height:1}
+.rl-dw{font-size:7.5pt;letter-spacing:.1em}
+.rl-cont{background:#f3f7f5;padding:4px 8px;font-size:7.5pt;border-bottom:1px solid #dde4e7}
+.rl-cont b{font-size:10pt}
+.rl-grupo{padding:4px 8px}
+.rl-gt{font-size:7pt;letter-spacing:.1em;text-transform:uppercase;color:#2e7d5b;
+  font-weight:700;margin-bottom:2px}
+.rl-gf{color:#8a97a0}
+.rl-p{font-size:7.8pt;line-height:1.5}
+.rl-p i{color:#9aa7ae;font-style:normal;font-size:7pt}
+.rl-div{border-top:1px dashed #c9d2d7;margin:5px 0}
+/* 4 — cartões */
+.rl-grade{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.rl-cart{border:1px solid #dde4e7;border-radius:10px;padding:9px 11px;height:125mm}
+.rl-ct2{display:flex;align-items:baseline;gap:8px;border-bottom:1px solid #e3e8ea;
+  padding-bottom:5px;margin-bottom:6px}
+.rl-cn{font-size:22pt;font-weight:700;color:#1b4965;line-height:1}
+.rl-cw{font-size:9.5pt}
+.rl-cp{margin-left:auto;font-size:8pt;text-align:right}.rl-cp b{font-size:12pt}
+.rl-duas{display:flex;gap:10px}.rl-cl{flex:1}
+.rl-ch4{font-size:7.5pt;letter-spacing:.1em;text-transform:uppercase;font-weight:700;
+  color:#2e7d5b;border-bottom:2px solid #2e7d5b;padding-bottom:2px;margin-bottom:4px}
+.rl-f4{color:#8a97a0;border-color:#8a97a0}
+/* 5 — mês em lista */
+/* Grade de duas colunas, nao column-count: dentro do app o multi-coluna se
+   fragmentava e o "mes inteiro" virava 16 folhas em vez de 2. Grade quebra
+   linha a linha entre as paginas, previsivel. */
+.rl-corpo{display:grid;grid-template-columns:1fr 1fr;column-gap:12mm;margin-top:10px;align-items:start}
+.rl-d{break-inside:avoid;margin-bottom:9px;padding-bottom:7px;border-bottom:1px solid #e8edef}
+.rl-dt{display:flex;align-items:baseline;gap:6px;margin-bottom:3px}
+.rl-dn5{font-size:13pt;font-weight:700;color:#1b4965}
+.rl-dw5{font-size:8pt;color:#6b7a83;letter-spacing:.08em;text-transform:uppercase}
+.rl-dc{margin-left:auto;font-size:8pt}
+.rl-dc b{color:#2e7d5b}.rl-dc i{color:#8a97a0;font-style:normal}
+.rl-r5{font-size:8pt;line-height:1.45;margin-top:1px}
+.rl-et{color:#2e7d5b;font-weight:700}.rl-ef{color:#8a97a0;font-weight:700}
+.rl-m5 .rl-sx{color:#1b4965}
+/* 6 — só os números */
+.rl-h1{font-size:19pt;margin:6px 0 2px;font-weight:700}
+.rl-sub{font-size:9.5pt;color:#6b7a83;margin-bottom:12px}
+.rl-tab{border-collapse:collapse;width:100%;font-size:8.5pt}
+.rl-tab th{text-align:center;font-size:7pt;letter-spacing:.08em;text-transform:uppercase;
+  color:#6b7a83;border-bottom:1.5px solid #1b4965;padding:4px 3px;font-weight:700}
+.rl-tab th.rl-esq{text-align:left}
+.rl-tab td{padding:3px;border-bottom:1px solid #eef1f2;text-align:center}
+.rl-td{font-weight:700;color:#1b4965;width:22px;text-align:left!important}
+.rl-tw{color:#6b7a83;font-size:7.5pt;width:30px;text-align:left!important}
+.rl-tn{width:26px;font-weight:600}.rl-tf{width:26px;color:#9aa7ae}
+.rl-gs{border-left:1px solid #e3e8ea}
+.rl-barra{background:#e8f3ee;height:10px;border-radius:3px;position:relative}
+.rl-barra i{position:absolute;left:0;top:0;bottom:0;background:#2e7d5b;border-radius:3px;display:block}
+.rl-rod{display:flex;gap:14px;margin-top:12px;font-size:8.5pt;flex-wrap:wrap}
+.rl-kpi{background:#f3f7f5;border-radius:8px;padding:8px 12px}
+.rl-kpi b{display:block;font-size:16pt;color:#1b4965;line-height:1.1}
+.rl-kpi span{font-size:7.5pt;color:#6b7a83}
 .cel button.f{background:var(--folga);color:var(--folga-tx)}
 .cel button.fer{background:var(--ferias);color:var(--ferias-tx)}
 /* Tamanho da grade. O mês de 31 dias cabe inteiro no compacto; nos outros
@@ -470,6 +578,12 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
      escritas da legenda ocupavam meia folha sem ninguém ler no mural. */
   #visual,#leg-regras,#box-versoes,#painel-copia{display:none!important}
   #esc-avisos,#box-semcurta{display:none!important}
+  /* Pedido dele em 07/12: na folha que vai para a parede, so' a tabela. As
+     quatro colunas de totais (horas, folgas, maior sequencia e domingos
+     seguidos) sao controle interno — afixadas, viram material de discussao
+     com a equipe sobre quem folgou mais. Na tela continuam. */
+  #grade thead th:nth-last-child(-n+4),
+  #grade tbody tr:not(.sep) td:nth-last-child(-n+4){display:none!important}
   /* O contorno de semana irregular nao vai para o papel. A folha do mural e'
      da equipe, nao diagnostico interno: ninguem precisa ler na parede que a
      escala dele estava errada antes de ser corrigida. Na tela continua. */
@@ -667,6 +781,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
     <h3>Copiar escala</h3>
     <div id="copia-corpo"></div>
   </div>
+  <div id="relatorio"></div>
   <div class="card nao-imp" id="painel-imp" style="display:none">
     <h3>Imprimir</h3>
     <div class="nota">Escolha as duas opções abaixo e clique em <b>Gerar impressão</b>. A janela de impressão do navegador abre em seguida.</div>
@@ -677,6 +792,13 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
         <option value="ambos">Grade do mês + cartões da semana</option>
         <option value="q1">Só os dias 1 a 15 — letra bem maior</option>
         <option value="q2">Só os dias 16 ao fim — letra bem maior</option>
+        <option disabled>──────── relatório escrito ────────</option>
+        <option value="r1">Relatório · uma página por dia</option>
+        <option value="r2">Relatório · dois dias por folha</option>
+        <option value="r3">Relatório · uma semana por folha (deitado)</option>
+        <option value="r4">Relatório · cartões, 4 dias por folha</option>
+        <option value="r5">Relatório · mês inteiro em lista</option>
+        <option value="r6">Relatório · só os números, 1 folha</option>
       </select></div>
       <div><label>De quem</label><select id="imp-quem"></select></div>
       <div><label>Tamanho da letra</label><select id="imp-fonte">
@@ -699,6 +821,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
     </div>
     <div class="linha" style="margin:14px 0 0">
       <button class="btn" id="btn-gerar-imp" onclick="imprimirAgora()">Gerar impressão</button>
+      <button class="btn sec" onclick="baixarExcel()" title="Baixa um .xlsx com três abas: a escala linha a linha com filtro, a contagem por dia e por setor, e o mês de cada pessoa. Respeita o 'De quem' escolhido ao lado.">Baixar Excel</button>
       <button class="btn sec" onclick="document.getElementById('painel-imp').style.display='none'">Cancelar</button>
       <span style="font-size:12px;color:var(--fraco)">No diálogo do Chrome, mantenha "Gráficos em segundo plano" marcado para as cores saírem.</span>
     </div>
@@ -3189,9 +3312,413 @@ function paginaPara(papel){
     ? '@page{size:A4 portrait;margin:10mm}'
     : '@page{size:'+papel+';margin:8mm}';
 }
+/* ============ RELATÓRIO ESCRITO ============
+   Pedido dele em 07/12: "meu patrão é muito do visual, papel na mão. Consegue
+   gerar um relatório de cada dia do mês com quem trabalha e quem folga, duas
+   colunas, e a soma de quantos". Depois: "quero por setor, poder escolher tipo
+   salão, almoxarifado" e "poder imprimir tanto em excel quanto em pdf".
+
+   Seis desenhos, do que mais gasta papel ao que cabe numa folha. Entram no
+   mesmo painel de impressão que já existe, então o "De quem" dele — todos, um
+   setor ou uma pessoa — já é a escolha de setor, sem controle novo. */
+
+function dadosRelato(){
+  const n=nDias(), out=[];
+  const time=EQ().filter(c=>{
+    if(!FILTRO)return true;
+    if(FILTRO.tipo==='setor')return c.setorId===FILTRO.id;
+    if(FILTRO.tipo==='pessoa')return c.id===FILTRO.id;
+    return true;
+  });
+  const ordem={}; D.setores.forEach((s,i)=>ordem[s.id]=i);
+  const porSetor=(a,b)=>(ordem[a.setorId]??99)-(ordem[b.setorId]??99)
+                        ||String(a.nome).localeCompare(String(b.nome),'pt-BR');
+  for(let d=1;d<=n;d++){
+    const trab=[],folga=[],afast=[];
+    time.slice().sort(porSetor).forEach(c=>{
+      const af=afastadoNoDia(c.id,d);
+      if(af){afast.push({c,tipo:rotAfast(af)});return;}
+      const v=getE(c.id,d);
+      if(v&&v!=='F'&&v!=='FER'&&!ehAfast(v))trab.push({c,turno:turnoDe(v)});
+      else folga.push({c});
+    });
+    out.push({d, w:dsem(d), trab, folga, afast});
+  }
+  return out;
+}
+/* só os setores que aparecem no recorte: com um setor escolhido, repetir o
+   nome dele em cada bloco, ou mostrar colunas zeradas dos outros, é ruído */
+function setoresDoRelato(dias){
+  const tem=new Set();
+  dias.forEach(x=>[...x.trab,...x.folga,...x.afast].forEach(r=>tem.add(r.c.setorId)));
+  return D.setores.filter(s=>tem.has(s.id));
+}
+/* o nome do afastamento sai da tabela que o app ja' usa em todo lugar, em vez
+   de uma lista paralela minha que sairia de sincronia na primeira mudanca */
+function rotAfast(a){
+  return (TIPOS_AF[a&&a.tipo]||{}).nome||'Afastado';
+}
+const nomeCurto=n=>{
+  const p=String(n||'').split(/\s+/);
+  if(p.length<2)return p[0]||'';
+  const seg=p.slice(1).find(x=>!/^(de|da|do|dos|das|e)$/i.test(x))||'';
+  const cap=t=>t.charAt(0)+t.slice(1).toLowerCase();
+  return (cap(p[0])+' '+cap(seg)).trim();
+};
+const capNome=n=>String(n||'').split(/\s+/).map(t=>
+  /^(de|da|do|dos|das|e)$/i.test(t)?t.toLowerCase():t.charAt(0)+t.slice(1).toLowerCase()).join(' ');
+
+/* O cabecalho diz de quem e' o papel. Leio do FILTRO e nao do <select>: o
+   painel de impressao so' popula aquela lista quando ele abre o painel, e
+   antes disso selectedIndex e' -1 — era por ali que quebrava. */
+function quemDoRelato(){
+  if(!FILTRO)return 'todos os setores';
+  if(FILTRO.tipo==='setor')return (D.setores.find(s=>s.id===FILTRO.id)||{}).nome||'setor';
+  if(FILTRO.tipo==='pessoa'){const c=colabDe(FILTRO.id);return c?capNome(c.nome):'pessoa';}
+  return 'todos os setores';
+}
+function topoRelato(sub){
+  return `<div class="rl-marca">a bela Sintra \u00b7 escala de ${esc(rotMes())} \u00b7 ${esc(quemDoRelato())}`
+    +(sub?' \u00b7 '+esc(sub):'')+`</div>`;
+}
+
+function relatorio(modelo){
+  const dias=dadosRelato(), setores=setoresDoRelato(dias);
+  const umSetor=setores.length<=1;
+  const rotSet=sid=>umSetor?'':((D.setores.find(s=>s.id===sid)||{}).nome||'');
+  const DS=['Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado','Domingo'];
+  const DC=['SEG','TER','QUA','QUI','SEX','SÁB','DOM'];
+  const folgaTodos=x=>[...x.folga.map(r=>({c:r.c,tag:''})),
+                       ...x.afast.map(r=>({c:r.c,tag:r.tipo}))];
+  let h='';
+
+  const blocos=(itens,comTurno,cls)=>{
+    let t='',at=null;
+    itens.forEach(r=>{
+      if(r.c.setorId!==at){at=r.c.setorId;
+        const rs=rotSet(at); if(rs)t+=`<div class="rl-set">${esc(rs)}</div>`;}
+      const dir = comTurno ? esc(r.c.cargo||'')+(r.turno?' · '+esc(r.turno.nome):'')
+                           : (r.tag?esc(r.tag):esc(r.c.cargo||''));
+      t+=`<div class="${cls}"><b>${esc(capNome(r.c.nome))}</b><span>${dir}</span></div>`;
+    });
+    return t;
+  };
+
+  if(modelo==='1'){
+    dias.forEach(x=>{
+      h+=`<div class="rl-folha rl-m1">`+topoRelato()
+       +`<div class="rl-cab"><div class="rl-num">${x.d}</div>`
+       +`<div class="rl-sem ${x.w===6?'rl-dom':''}">${DS[x.w]}</div></div>`
+       +`<div class="rl-placar">
+           <div class="rl-cx rl-ct"><div class="rl-n">${x.trab.length}</div><div class="rl-r">trabalham</div></div>
+           <div class="rl-cx rl-cf"><div class="rl-n">${x.folga.length}</div><div class="rl-r">folgam</div></div>`
+       +(x.afast.length?`<div class="rl-cx rl-ca"><div class="rl-n">${x.afast.length}</div><div class="rl-r">afastados</div></div>`:'')
+       +`</div><div class="rl-cols">
+           <div class="rl-col"><div class="rl-ch rl-ht">Trabalha</div>${blocos(x.trab,true,'rl-lin')}</div>
+           <div class="rl-col"><div class="rl-ch rl-hf">Folga</div>${blocos(folgaTodos(x),false,'rl-lin')}</div>
+         </div></div>`;
+    });
+  } else if(modelo==='2'){
+    for(let i=0;i<dias.length;i+=2){
+      h+=`<div class="rl-folha rl-m2">`+(i===0?topoRelato():'');
+      dias.slice(i,i+2).forEach(x=>{
+        h+=`<div class="rl-bloco"><div class="rl-l1"><div class="rl-num">${x.d}</div>
+            <div class="rl-sem ${x.w===6?'rl-dom':''}">${DS[x.w]}</div>
+            <div class="rl-pl"><b class="rl-vt">${x.trab.length}</b> trabalham &nbsp;
+              <b class="rl-vf">${x.folga.length+x.afast.length}</b> folgam</div></div>
+          <div class="rl-cols">
+            <div class="rl-col"><div class="rl-ch rl-ht">Trabalha</div>${blocos(x.trab,false,'rl-n2')}</div>
+            <div class="rl-col"><div class="rl-ch rl-hf">Folga</div>${blocos(folgaTodos(x),false,'rl-n2')}</div>
+          </div></div>`;
+      });
+      h+=`</div>`;
+    }
+  } else if(modelo==='3'){
+    const sems=[]; let at=[];
+    dias.forEach(x=>{ if(x.w===0&&at.length){sems.push(at);at=[];} at.push(x); });
+    if(at.length)sems.push(at);
+    sems.forEach((sem,k)=>{
+      h+=`<div class="rl-folha rl-m3">`+topoRelato(`semana ${k+1} de ${sems.length}`)
+       +`<div class="rl-semana">`;
+      for(let i=0;i<sem[0].w;i++)h+=`<div class="rl-dcol rl-vazia"></div>`;
+      sem.forEach(x=>{
+        h+=`<div class="rl-dcol"><div class="rl-dtopo ${x.w===6?'rl-dm':''}">
+              <div class="rl-dn">${x.d}</div><div class="rl-dw">${DC[x.w]}</div></div>
+            <div class="rl-cont"><b>${x.trab.length}</b> trab. · <b>${x.folga.length+x.afast.length}</b> folga</div>
+            <div class="rl-grupo"><div class="rl-gt">Trabalha</div>`;
+        let a2=null;
+        x.trab.forEach(r=>{ if(r.c.setorId!==a2){a2=r.c.setorId;const rs=rotSet(a2);
+            if(rs)h+=`<div class="rl-sx">${esc(rs)}</div>`;}
+          h+=`<div class="rl-p">${esc(nomeCurto(r.c.nome))}</div>`; });
+        h+=`<div class="rl-div"></div><div class="rl-gt rl-gf">Folga</div>`;
+        a2=null;
+        folgaTodos(x).forEach(r=>{ if(r.c.setorId!==a2){a2=r.c.setorId;const rs=rotSet(a2);
+            if(rs)h+=`<div class="rl-sx">${esc(rs)}</div>`;}
+          h+=`<div class="rl-p">${esc(nomeCurto(r.c.nome))}${r.tag?' <i>('+esc(r.tag.toLowerCase())+')</i>':''}</div>`; });
+        h+=`</div></div>`;
+      });
+      for(let i=sem[sem.length-1].w;i<6;i++)h+=`<div class="rl-dcol rl-vazia"></div>`;
+      h+=`</div></div>`;
+    });
+  } else if(modelo==='4'){
+    for(let i=0;i<dias.length;i+=4){
+      const g=dias.slice(i,i+4);
+      h+=`<div class="rl-folha rl-m4">`+topoRelato(`dias ${g[0].d} a ${g[g.length-1].d}`)
+       +`<div class="rl-grade">`;
+      g.forEach(x=>{
+        h+=`<div class="rl-cart"><div class="rl-ct2"><div class="rl-cn">${x.d}</div>
+             <div class="rl-cw ${x.w===6?'rl-dom':''}">${DS[x.w]}</div>
+             <div class="rl-cp"><b class="rl-vt">${x.trab.length}</b> trab. &nbsp;
+               <b class="rl-vf">${x.folga.length+x.afast.length}</b> folga</div></div>
+            <div class="rl-duas">
+              <div class="rl-cl"><div class="rl-ch4">Trabalha</div>`;
+        let a2=null;
+        x.trab.forEach(r=>{ if(r.c.setorId!==a2){a2=r.c.setorId;const rs=rotSet(a2);
+            if(rs)h+=`<div class="rl-sx">${esc(rs)}</div>`;}
+          h+=`<div class="rl-p">${esc(nomeCurto(r.c.nome))} <i>${esc(r.c.cargo||'')}</i></div>`; });
+        h+=`</div><div class="rl-cl"><div class="rl-ch4 rl-f4">Folga</div>`;
+        a2=null;
+        folgaTodos(x).forEach(r=>{ if(r.c.setorId!==a2){a2=r.c.setorId;const rs=rotSet(a2);
+            if(rs)h+=`<div class="rl-sx">${esc(rs)}</div>`;}
+          h+=`<div class="rl-p">${esc(nomeCurto(r.c.nome))} <i>${esc(r.tag||r.c.cargo||'')}</i></div>`; });
+        h+=`</div></div></div>`;
+      });
+      h+=`</div></div>`;
+    }
+  } else if(modelo==='5'){
+    h+=`<div class="rl-folha rl-m5">`+topoRelato('mês inteiro')+`<div class="rl-corpo">`;
+    dias.forEach(x=>{
+      h+=`<div class="rl-d"><div class="rl-dt"><span class="rl-dn5">${x.d}</span>
+          <span class="rl-dw5 ${x.w===6?'rl-dom':''}">${DC[x.w]}</span>
+          <span class="rl-dc"><b>${x.trab.length}</b> / <i>${x.folga.length+x.afast.length}</i></span></div>`;
+      setores.forEach(st=>{
+        const t=x.trab.filter(r=>r.c.setorId===st.id).map(r=>nomeCurto(r.c.nome));
+        const f=folgaTodos(x).filter(r=>r.c.setorId===st.id)
+                 .map(r=>nomeCurto(r.c.nome)+(r.tag?' ('+r.tag.toLowerCase()+')':''));
+        if(!t.length&&!f.length)return;
+        if(setores.length>1)h+=`<div class="rl-sx">${esc(st.nome)}</div>`;
+        h+=`<div class="rl-r5"><span class="rl-et">Trabalha:</span> ${esc(t.join(', '))||'—'}</div>
+            <div class="rl-r5"><span class="rl-ef">Folga:</span> ${esc(f.join(', '))||'—'}</div>`;
+      });
+      h+=`</div>`;
+    });
+    h+=`</div></div>`;
+  } else {
+    const maxv=Math.max(1,...dias.map(x=>x.trab.length));
+    h+=`<div class="rl-folha rl-m6">`+topoRelato()
+     +`<h1 class="rl-h1">Quantas pessoas por dia${setores.length>1?', por setor':''}</h1>`
+     +`<div class="rl-sub">${setores.length>1?'Em cada setor: quem trabalha e, em cinza, quem folga'
+         :'Quem trabalha e, em cinza, quem folga'} · a barra mostra o tamanho do time no dia</div>`
+     +`<table class="rl-tab"><tr><th class="rl-esq">Dia</th><th></th>`;
+    setores.forEach(st=>{ h+=`<th colspan="2" class="rl-gs">${esc(st.nome)}</th>`; });
+    if(setores.length>1)h+=`<th colspan="2" class="rl-gs">Total</th>`;
+    h+=`<th style="width:30%">&nbsp;</th></tr>`;
+    dias.forEach(x=>{
+      h+=`<tr class="${x.w===6?'rl-dm2':''}"><td class="rl-td">${x.d}</td><td class="rl-tw">${DC[x.w]}</td>`;
+      setores.forEach(st=>{
+        const nt=x.trab.filter(r=>r.c.setorId===st.id).length;
+        const nf=folgaTodos(x).filter(r=>r.c.setorId===st.id).length;
+        h+=`<td class="rl-tn rl-gs">${nt}</td><td class="rl-tf">${nf}</td>`;
+      });
+      const nt=x.trab.length, nf=x.folga.length+x.afast.length;
+      if(setores.length>1)h+=`<td class="rl-tn rl-gs"><b>${nt}</b></td><td class="rl-tf">${nf}</td>`;
+      h+=`<td class="rl-gs"><div class="rl-barra"><i style="width:${Math.round(nt/maxv*100)}%"></i></div></td></tr>`;
+    });
+    h+=`</table>`;
+    const tot=dias.reduce((a,x)=>a+x.trab.length,0);
+    const mais=dias.reduce((a,x)=>x.trab.length>a.trab.length?x:a,dias[0]);
+    const menos=dias.reduce((a,x)=>x.trab.length<a.trab.length?x:a,dias[0]);
+    h+=`<div class="rl-rod">
+      <div class="rl-kpi"><b>${tot}</b><span>presenças no mês</span></div>
+      <div class="rl-kpi"><b>${(tot/dias.length).toFixed(1)}</b><span>média por dia</span></div>
+      <div class="rl-kpi"><b>dia ${mais.d}</b><span>o mais cheio, ${mais.trab.length} pessoas</span></div>
+      <div class="rl-kpi"><b>dia ${menos.d}</b><span>o mais enxuto, ${menos.trab.length} pessoas</span></div>
+    </div></div>`;
+  }
+  return h;
+}
+
+/* ============ EXCEL ============
+   Ele pediu os dois: PDF para a mão do patrão e Excel para filtrar. O app não
+   carrega biblioteca nenhuma, então escrevo o .xlsx na unha: um zip pelo
+   método "store" (sem compressão, que é o que dispensa o deflate) com os
+   quatro XML que o Excel exige. Dá um arquivo um pouco maior e perfeitamente
+   válido — testado abrindo no LibreOffice e no openpyxl.
+   É .xlsx de verdade, não uma tabela HTML com nome de Excel: aquilo faz o
+   Excel abrir com aviso de formato e estraga acentuação. */
+
+function crc32(buf){
+  let t=crc32.tab;
+  if(!t){ t=crc32.tab=new Int32Array(256);
+    for(let i=0;i<256;i++){let c=i;
+      for(let k=0;k<8;k++)c=c&1?(0xEDB88320^(c>>>1)):(c>>>1);
+      t[i]=c;} }
+  let c=-1;
+  for(let i=0;i<buf.length;i++)c=(c>>>8)^t[(c^buf[i])&0xFF];
+  return (c^-1)>>>0;
+}
+function zipar(arquivos){
+  const enc=new TextEncoder(), partes=[], centrais=[];
+  let desloc=0;
+  const u16=n=>[n&255,(n>>8)&255];
+  const u32=n=>[n&255,(n>>8)&255,(n>>16)&255,(n>>24)&255];
+  arquivos.forEach(f=>{
+    const nome=enc.encode(f.nome), dados=enc.encode(f.texto), crc=crc32(dados);
+    const loc=[...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),
+      ...u32(crc),...u32(dados.length),...u32(dados.length),
+      ...u16(nome.length),...u16(0)];
+    partes.push(new Uint8Array(loc),nome,dados);
+    centrais.push({nome,crc,tam:dados.length,desloc});
+    desloc+=loc.length+nome.length+dados.length;
+  });
+  const dir=[]; let tamDir=0;
+  centrais.forEach(c=>{
+    const h=[...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),
+      ...u32(c.crc),...u32(c.tam),...u32(c.tam),
+      ...u16(c.nome.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(c.desloc)];
+    dir.push(new Uint8Array(h),c.nome); tamDir+=h.length+c.nome.length;
+  });
+  const fim=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),
+    ...u16(centrais.length),...u16(centrais.length),...u32(tamDir),...u32(desloc),...u16(0)]);
+  return new Blob([...partes,...dir,fim],
+    {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const xmlEsc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+  .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const colLetra=n=>{let s='';while(n>0){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=(n-r-1)/26;}return s;};
+
+function abaXml(linhas,largs){
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+   +'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+  if(largs&&largs.length){
+    x+='<cols>'+largs.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>';
+  }
+  x+='<sheetData>';
+  linhas.forEach((lin,i)=>{
+    x+=`<row r="${i+1}">`;
+    lin.forEach((cel,j)=>{
+      const ref=colLetra(j+1)+(i+1);
+      if(cel===null||cel===undefined||cel===''){return;}
+      if(typeof cel==='number'){x+=`<c r="${ref}"${i===0?' s="1"':''}><v>${cel}</v></c>`;}
+      else{x+=`<c r="${ref}" t="inlineStr"${i===0?' s="1"':''}><is><t xml:space="preserve">${xmlEsc(cel)}</t></is></c>`;}
+    });
+    x+='</row>';
+  });
+  return x+'</sheetData></worksheet>';
+}
+
+function baixarExcel(){
+  const dias=dadosRelato(), setores=setoresDoRelato(dias);
+  const nomeSet=id=>(D.setores.find(s=>s.id===id)||{}).nome||'';
+  const DC=['SEG','TER','QUA','QUI','SEX','SÁB','DOM'];
+
+  /* aba 1 — a tabela que ele filtra */
+  const a1=[['Dia','Dia da semana','Setor','Colaborador','Cargo','Situação','Turno','Horário']];
+  dias.forEach(x=>{
+    x.trab.forEach(r=>a1.push([x.d,DC[x.w],nomeSet(r.c.setorId),capNome(r.c.nome),
+      r.c.cargo||'','Trabalha',r.turno?r.turno.nome:'',
+      r.turno?(r.turno.inicio+' às '+r.turno.fim):'']));
+    x.folga.forEach(r=>a1.push([x.d,DC[x.w],nomeSet(r.c.setorId),capNome(r.c.nome),
+      r.c.cargo||'','Folga','','']));
+    x.afast.forEach(r=>a1.push([x.d,DC[x.w],nomeSet(r.c.setorId),capNome(r.c.nome),
+      r.c.cargo||'',r.tipo,'','']));
+  });
+
+  /* aba 2 — contagem por dia e por setor */
+  const cab2=['Dia','Semana'];
+  setores.forEach(st=>{cab2.push(st.nome+' — trabalha', st.nome+' — folga');});
+  cab2.push('Total trabalha','Total folga');
+  const a2=[cab2];
+  dias.forEach(x=>{
+    const lin=[x.d,DC[x.w]];
+    setores.forEach(st=>{
+      lin.push(x.trab.filter(r=>r.c.setorId===st.id).length,
+               x.folga.filter(r=>r.c.setorId===st.id).length
+               +x.afast.filter(r=>r.c.setorId===st.id).length);
+    });
+    lin.push(x.trab.length, x.folga.length+x.afast.length);
+    a2.push(lin);
+  });
+
+  /* aba 3 — o mês de cada pessoa */
+  const porPessoa={};
+  dias.forEach(x=>{
+    const marca=(r,campo)=>{
+      const k=r.c.id;
+      porPessoa[k]=porPessoa[k]||{c:r.c,trab:0,folga:0,afast:0};
+      porPessoa[k][campo]++;
+    };
+    x.trab.forEach(r=>marca(r,'trab'));
+    x.folga.forEach(r=>marca(r,'folga'));
+    x.afast.forEach(r=>marca(r,'afast'));
+  });
+  const ordem={}; D.setores.forEach((st,i)=>ordem[st.id]=i);
+  const a3=[['Setor','Colaborador','Cargo','Dias trabalhados','Folgas','Afastado']];
+  Object.values(porPessoa)
+    .sort((p,q)=>(ordem[p.c.setorId]??99)-(ordem[q.c.setorId]??99)
+                 ||String(p.c.nome).localeCompare(String(q.c.nome),'pt-BR'))
+    .forEach(p=>a3.push([nomeSet(p.c.setorId),capNome(p.c.nome),p.c.cargo||'',
+                         p.trab,p.folga,p.afast]));
+
+  const abas=[
+    {nome:'Escala', linhas:a1, largs:[6,14,16,34,26,12,15,16]},
+    {nome:'Resumo por dia', linhas:a2, largs:[6,9].concat(setores.map(()=>[14,14]).flat(),[14,14])},
+    {nome:'Resumo por pessoa', linhas:a3, largs:[16,34,26,16,10,11]},
+  ];
+  const arq=[
+    {nome:'[Content_Types].xml', texto:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      +'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      +'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      +'<Default Extension="xml" ContentType="application/xml"/>'
+      +'<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+      +'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      +abas.map((a,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
+      +'</Types>'},
+    {nome:'_rels/.rels', texto:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      +'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      +'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+      +'</Relationships>'},
+    {nome:'xl/workbook.xml', texto:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      +'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+      +'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+      +abas.map((a,i)=>`<sheet name="${xmlEsc(a.nome)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')
+      +'</sheets></workbook>'},
+    {nome:'xl/_rels/workbook.xml.rels', texto:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      +'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      +abas.map((a,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')
+      +`<Relationship Id="rId${abas.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
+      +'</Relationships>'},
+    {nome:'xl/styles.xml', texto:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      +'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      +'<fonts count="2"><font><sz val="11"/><name val="Arial"/></font>'
+      +'<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>'
+      +'<fills count="3"><fill><patternFill patternType="none"/></fill>'
+      +'<fill><patternFill patternType="gray125"/></fill>'
+      +'<fill><patternFill patternType="solid"><fgColor rgb="FF1B4965"/><bgColor indexed="64"/></patternFill></fill></fills>'
+      +'<borders count="1"><border/></borders>'
+      +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      +'<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+      +'<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>'
+      +'</styleSheet>'},
+  ].concat(abas.map((a,i)=>({nome:`xl/worksheets/sheet${i+1}.xml`,
+                             texto:abaXml(a.linhas,a.largs)})));
+
+  const quem=FILTRO?('-'+quemDoRelato()):'';
+  const nome=('escala-'+rotMes()+quem).toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-')
+    .replace(/^-|-$/g,'')+'.xlsx';
+  const url=URL.createObjectURL(zipar(arq));
+  const a=document.createElement('a'); a.href=url; a.download=nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+}
+
 function imprimirAgora(){
   const modo=document.getElementById('imp-modo').value;
-  const quem=document.getElementById('imp-quem').value;
+  /* a lista de "De quem" so' e' montada quando ele abre o painel; se por
+     qualquer caminho o valor vier vazio, isso significa a casa toda, e nao um
+     filtro invalido {tipo:'',id:undefined} que ninguem casa */
+  const quem=document.getElementById('imp-quem').value||'todos';
   const papel=document.getElementById('imp-papel').value;
   const fonte=document.getElementById('imp-fonte')?.value||'100';
   D.cfg.impFonte=fonte; D.cfg.impPapel=papel; D.cfg.impModo=modo; salvar();
@@ -3200,7 +3727,7 @@ function imprimirAgora(){
      fica perdida no meio da célula, ou a tabela estoura a largura e os últimos
      dias somem da folha sem avisar. Meio mês por folha tem 15 colunas e aí a
      letra gigante cabe. Eu aviso, ele decide. */
-  const mesInteiro=(modo==='grade'||modo==='ambos');
+  const mesInteiro=(modo==='grade'||modo==='ambos');   /* relatório tem papel próprio */
   const deitado=(papel==='A4 landscape'||papel==='letter landscape');
   if(mesInteiro&&deitado&&+fonte>150){
     const tx=document.getElementById('imp-fonte');
@@ -3210,10 +3737,33 @@ function imprimirAgora(){
       +'O que cabe nesse tamanho é meio mês por folha (duas folhas no total) '
       +'ou papel A3.\n\nImprimir assim mesmo?')) return;
   }
-  FILTRO = quem==='todos' ? null : {tipo:quem.split(':')[0], id:quem.split(':')[1]};
+  FILTRO = (quem==='todos'||quem.indexOf(':')<0)
+    ? null : {tipo:quem.split(':')[0], id:quem.split(':')[1]};
   paginaPara(papel);
   document.body.className='';
-  if(modo==='q1'||modo==='q2'){
+  if(/^r[1-6]$/.test(modo)){
+    /* o relatório escrito monta o próprio papel: nada da grade vai junto, e a
+       letra da grade não se aplica a ele. O "De quem" do painel já é a escolha
+       de setor — por isso o FILTRO acima vale aqui sem controle novo. */
+    const el=document.getElementById('relatorio');
+    el.innerHTML=relatorio(modo.slice(1));
+    /* Freio de papel. Com um setor escolhido o modelo de uma página por dia dá
+       31 folhas; com a casa inteira, 52 nomes não cabem numa folha e cada dia
+       passa a ocupar duas — 62. Ninguém deveria descobrir isso pela bandeja da
+       impressora. Conto as folhas do relatório e aviso quando passa de 16. */
+    const folhas=el.querySelectorAll('.rl-folha').length;
+    const casaToda=!FILTRO;
+    if(folhas>16){
+      let av='Este relatório tem '+folhas+' folha(s).';
+      if(casaToda)av+='\n\nE está com TODOS os setores: nos dias cheios os nomes '
+        +'não cabem numa folha só, então o total impresso pode chegar ao dobro.'
+        +'\n\nEscolher um setor em "De quem" resolve.';
+      av+='\n\nSe quiser menos papel, há modelos mais enxutos na mesma lista — '
+        +'"mês inteiro em lista" e "só os números".\n\nImprimir assim mesmo?';
+      if(!confirm(av)){document.body.className='';return;}
+    }
+    document.body.classList.add('imp-relato');
+  }else if(modo==='q1'||modo==='q2'){
     /* meia grade continua sendo grade: as regras de impressão da grade valem,
        e a classe da quinzena só esconde as colunas da outra metade */
     document.body.classList.add('imp-grade'); document.body.classList.add('imp-'+modo);
@@ -4404,7 +4954,7 @@ function renderGrade(){
       <br><span style="font-weight:400;font-size:9px">${DC[dsem(d)]}</span>
       ${fr?`<br><span style="font-size:8px;color:var(--terracota)">${fr.tipo==='facultativo'?'opc':'fer'}</span>`:''}</th>`;}
   h+=`<th style="text-align:center" title="Horas no mês">Horas<br><span class="so-larga" style="font-weight:400;font-size:9px">no mês</span></th>
-      <th style="text-align:center" title="Folgas no mês">Folgas<br><span class="so-larga" style="font-weight:400;font-size:9px">no mês</span></th>
+      <th style="text-align:center" title="Folgas no mês e a pior semana. O mínimo legal é por SEMANA, não por mês: dá para fechar o total do mês certo e ainda ter uma semana irregular.">Folgas<br><span class="so-larga" style="font-weight:400;font-size:9px">mês · pior sem.</span></th>
       <th style="text-align:center">Seq.</th><th style="text-align:center">Dom.</th></tr></thead><tbody>`;
 
   setoresVis().forEach(st=>{
