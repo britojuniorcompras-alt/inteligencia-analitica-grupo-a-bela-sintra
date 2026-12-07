@@ -723,7 +723,51 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   body.imp-folhas #box-cob,body.imp-folhas #box-cartoes,
   body.imp-folhas #esc-avisos,body.imp-folhas #box-semcurta{display:none!important}
   /* ele pediu duas folhas: o rodape nao pode virar uma terceira */
-  body.imp-folhas .rod{display:none!important}
+  /* 07/12: o rodape sozinho abria uma folha extra em quase toda impressao.
+     Ele e' recado de tela; no papel o cabecalho ja traz casa, jornada e data.
+     Fica compacto, grudado no que vem antes, e nunca mais puxa folha nova. */
+  /* 07/12: o rodape e' recado de tela. No papel o cabecalho ja traz casa,
+     setor, mes e data — e os seus 45px bastavam para empurrar a folha
+     inteira de cartoes para a pagina seguinte, deixando a primeira em
+     branco. Fora. */
+  .rod{display:none!important}
+  /* 07/12: imprimindo grade + cartoes, a legenda e o nome do setor ficavam
+     sozinhos no pe' da folha 1 e os cartoes comecavam na folha 2. Os cartoes
+     passam a abrir em folha nova, e legenda, titulo e cartao nao se separam
+     mais do que vem logo abaixo. */
+  body.imp-ambos #box-cartoes{page-break-before:always;break-before:page}
+  #box-cartoes>h3,.cal-leg,#cartoes h3{page-break-after:avoid;break-after:avoid}
+  #cartoes .pes{page-break-inside:avoid;break-inside:avoid}
+  .so-tela{display:none!important}
+  /* no papel o cartao pode ser mais apertado que na tela: assim o setor
+     inteiro cabe numa folha em vez de deixar cinco sobrando na seguinte */
+  #cartoes .pes{padding:7px 8px 8px}
+  #cartoes .pes h4{font-size:11px;line-height:1.15;margin-bottom:1px}
+  #cartoes .pes .fn{font-size:8.5px;line-height:1.2}
+  #cartoes .cal{gap:1.5px;margin-top:4px}
+  #cartoes .cal .hd{font-size:6.5px;padding-bottom:0}
+  #cartoes .cal .d{font-size:9px;border-radius:3px}
+  #cartoes>div{margin-bottom:9px!important}
+  /* medido: com 5 colunas o salao dava 4 fileiras e estourava a folha, com a
+     primeira quase vazia. Em 6 cabe em 3 fileiras e o setor sai inteiro numa
+     folha deitada. Em pe' a folha e' estreita: 4, senao o quadradinho do dia
+     fica pequeno demais para ler. */
+  /* O Chrome nao parte um container de grid entre folhas: ele empurra o
+     bloco inteiro, e era por isso que a folha 1 saia so' com o cabecalho e
+     os cartoes todos iam para a 2. Em fluxo de blocos lado a lado ele parte
+     onde precisa, e o cartao em si continua inteiro pelo break-inside. */
+  /* o quadro branco do card (borda, sombra, cantos) faz o Chrome tratar o
+     bloco como peca unica e empurrar tudo para a folha seguinte. No papel
+     ele nao serve para nada: sai, e o conteudo passa a partir normalmente. */
+  #box-cartoes{border:0!important;box-shadow:none!important;background:none!important;
+    padding:0!important;margin:0!important;border-radius:0!important}
+  /* o bloco do setor vinha como flex, e o Chrome tambem nao parte um flex:
+     por isso a folha 1 saia so' com o cabecalho. Em bloco ele parte. */
+  #cartoes>div{display:block!important}
+  #cartoes .grade{display:block!important;font-size:0}
+  #cartoes .pes{display:inline-block;vertical-align:top;width:calc(16.666% - 7px);
+    margin:0 3px 7px;font-size:11px}
+  body.imp-pe #cartoes .pes{width:calc(25% - 7px)}
   /* em pe' a folha tem altura de sobra e largura de menos: menos colunas,
      senao o nome quebra no meio. Deitado e' o contrario. Medido nos dois. */
   body.imp-pe .fg-grade{grid-template-columns:repeat(5,1fr)}
@@ -5219,7 +5263,7 @@ function renderGrade(){
   setTimeout(()=>{const th=el.querySelector('thead th');
     if(th)el.style.setProperty('--alt-cab',Math.round(th.getBoundingClientRect().height)+'px');
     medirFixos();},0);
-  el.innerHTML=h+'</tbody></table><p style="margin-top:8px;font-size:11px;color:var(--fraco)">Passe o mouse sobre qualquer célula para ver o dia e o horário por extenso.</p>';
+  el.innerHTML=h+'</tbody></table><p class="so-tela" style="margin-top:8px;font-size:11px;color:var(--fraco)">Passe o mouse sobre qualquer célula para ver o dia e o horário por extenso.</p>';
 
   const ss=document.getElementById('sel-sem');
   if(ss)ss.innerHTML=sems.map((w,i)=>{const d=w.filter(Boolean);
@@ -7373,7 +7417,11 @@ function renderCab(){
   const sem=semanas()[iSem()]||[], ds=sem.filter(Boolean);
   const alvo=!FILTRO?'todos os setores'
     :(FILTRO.tipo==='setor'?setorDe(FILTRO.id).nome:(colabDe(FILTRO.id)?.nome||''));
-  el.innerHTML=`<b>a bela Sintra · Escala ${esc(alvo)} — ${esc(rotMes())}${ds.length?' · semana '+ds[0]+'–'+ds[ds.length-1]:''}</b>
+  /* "semana 1-3" no cabecalho so' faz sentido quando o que sai no papel e'
+     daquela semana. Nos cartoes do mes e no relatorio era informacao velha
+     colada numa folha que fala do mes inteiro. */
+  const porSemana=!/imp-(cartoes|relato|folhas)/.test(document.body.className);
+  el.innerHTML=`<b>a bela Sintra · Escala ${esc(alvo)} — ${esc(rotMes())}${(porSemana&&ds.length)?' · semana '+ds[0]+'–'+ds[ds.length-1]:''}</b>
     <span>Jornada ${D.cfg.jornada}h · ${D.colaboradores.length} colaboradores · emitido em ${new Date().toLocaleDateString('pt-BR')}</span>`;
 }
 
