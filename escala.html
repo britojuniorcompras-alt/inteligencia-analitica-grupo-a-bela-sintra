@@ -144,6 +144,10 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
    aparecia no aviso acima da grade, que sai da tela quando ele rola para
    dentro dela. 24 semanas irregulares passaram assim. */
 .cel.sem-curta>button{box-shadow:inset 0 -3px 0 var(--vermelho)}
+/* o pisca-pisca de "apontar": chama o olho sem mudar o tamanho da celula */
+@keyframes apontaPisca{0%,100%{outline-color:transparent}50%{outline-color:var(--vermelho)}}
+.cel.apontado>button{outline:3px solid var(--vermelho);outline-offset:1px;
+  animation:apontaPisca .55s ease-in-out 4}
 .cel.sem-curta>button:hover{box-shadow:inset 0 -3px 0 var(--vermelho),0 2px 6px rgba(0,0,0,.14)}
 tbody tr:hover td{background:var(--zebra)}
 .cel button.f{background:var(--folga);color:var(--folga-tx)}
@@ -682,6 +686,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   <div id="pincel-casa"><div id="pincel"></div></div>
   <div id="visual"></div>
   <div id="esc-avisos"></div>
+  <div id="box-semcurta"></div>
   <div id="conselho"></div>
   <div class="card" id="box-leg"><details><summary style="cursor:pointer;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul)">Legenda e regras</summary><div id="legenda" style="margin-top:10px"></div></details></div>
   <div class="card" id="box-grade"><div class="rolar"><div id="grade"></div></div></div>
@@ -791,6 +796,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
       <div><label>Folga no domingo a cada (semanas)</label><input type="number" id="c-sd" min="1" step="1" onchange="salvarCfg()"></div>
       <div><label>Idem, para mulheres</label><input type="number" id="c-sdf" min="1" step="1" onchange="salvarCfg()"></div>
       <div><label>Setor que recebe a caixinha</label><select id="c-cxs" onchange="salvarCfg()"></select></div>
+      <div><label>Primeiro mês da escala</label><select id="c-mini" onchange="salvarCfg()"></select></div>
       <div><label>Regime tributário</label><select id="c-reg" onchange="salvarCfg()">
         <option value="presumido">Lucro Presumido — retenção até 33%</option>
         <option value="real">Lucro Real — retenção até 33%</option>
@@ -954,6 +960,9 @@ const PADRAO={
           comeca em zero ate a clausula da convencao ser confirmada), regime
           tributario (define o teto da retencao) e o setor que participa */
        taxaServico:13, retencao:0, regime:'presumido', setorCaixinha:'s1',
+       /* mesInicio NAO entra aqui de proposito: a migracao so' escolhe sozinha
+          quando a chave esta' ausente, e um padrao vazio faria ela nunca rodar.
+          Vazio passa a significar "ele escolheu usar todo o historico". */
        semDom:4, semDomF:2, tetoExperiencia:90, janelaPrazos:90,
        gradeTam:'compacto', gradeCor:'suave', gradeOrdem:'cadastro', pincelPos:'grade'},
   setores:[
@@ -1034,6 +1043,26 @@ function carregar(){
      convencao seria supor por ele (CLT art. 457 §6º). O setor do rateio so e
      chutado quando existe um setor com cara de salao; senao fica vazio e a
      tela pede que ele escolha. */
+  /* Primeiro mes da escala. Escolho o mais antigo que tenha escala DE VERDADE:
+     muito mes existe so' porque alguem abriu a aba, fica todo em folga e, do
+     jeito que estava, servia de base de descanso para o mes seguinte. Peço
+     volume (200+ celulas) e densidade (20%+ de turnos) para nao cair num mes
+     de duas pessoas lancadas. Ele pode trocar em Ajustes. */
+  try{
+    if(o.cfg.mesInicio===undefined){
+      const cand=Object.entries(o.escalaMes||{}).map(([ym,mes])=>{
+        let cel=0, tur=0;
+        Object.values(mes||{}).forEach(p=>Object.values(p||{}).forEach(v=>{
+          cel++; if(v&&v!=='F'&&v!=='FER'&&!/^AF/.test(v))tur++;}));
+        return {ym, cel, tur};
+      /* Numero absoluto de turnos, nao percentual: um mes meio preenchido tem
+         percentual baixo e escaparia, e aí dezembro voltava a ser a base. 100
+         turnos lancados ja' e' gente trabalhando de verdade; os 10% so' barram
+         um mes gigante com um punhado de turnos soltos. */
+      }).filter(x=>x.tur>=100&&x.tur/x.cel>=0.10).sort((a,b)=>a.ym<b.ym?-1:1);
+      o.cfg.mesInicio=cand.length?cand[0].ym:'';
+    }
+  }catch(e){}
   try{
     if(!o.caixinha||typeof o.caixinha!=='object')o.caixinha={};
     if(o.cfg.taxaServico===undefined)o.cfg.taxaServico=13;
@@ -1803,10 +1832,19 @@ function trabalhouEm(cid,isoDia){
   const v=D.escalaMes?.[ym]?.[cid]?.[d]??'F';
   return v!=='F'&&v!=='FER'&&!ehAfast(v);
 }
+/* O primeiro mes da escala. Antes disto nao ha historia que preste: o mes de
+   dezembro/2026 tinha 1.616 celulas e 72 turnos — praticamente tudo folga —
+   e mesmo assim servia de base para a sequencia que entra em janeiro, o que
+   da' a cada pessoa um credito de descanso que ela nunca teve. Ele pediu em
+   07/12/2026: "esquece dezembro, vou comecar em janeiro". Vazio nao e' o
+   mesmo que folgado, e um mes que ninguem montou nao pode responder por
+   ninguem. */
+const mesInicio=()=>D.cfg.mesInicio||'';
 function mesesAte(ym){
   const m=Object.keys(D.escalaMes||{});
   if(!m.includes(ym))m.push(ym);
-  return m.filter(x=>x<=ym).sort();
+  const ini=mesInicio();
+  return m.filter(x=>x<=ym&&(!ini||x>=ini)).sort();
 }
 /* maior sequência de domingos trabalhados que aparece dentro do mês ativo,
    já contando o que vinha dos meses anteriores */
@@ -1847,6 +1885,8 @@ function domSegEntrada(cid){
    e não reclamava de nada — o mesmo ponto cego que já existia nos domingos. */
 function seqEntrada(cid){
   const ant=mesAnterior(mesAtivo), n=nDiasDe(ant);
+  /* no primeiro mes da escala nao se herda sequencia de lugar nenhum */
+  if(mesInicio()&&ant<mesInicio())return 0;
   let run=0;
   for(let d=n;d>=1;d--){
     const v=getEm(ant,cid,d);
@@ -2329,8 +2369,7 @@ function analisar(){
          parte dos dias no mês vizinho — e justamente onde o descanso semanal
          costuma escapar, porque ninguém olha os dois meses ao mesmo tempo. */
       const dias=semanaCompleta(sem);
-      if(!dias.length)return;
-      if(dias.some(p=>!p.fora&&afastadoNoDia(c.id,p.d)))return;   /* semana parcial por afastamento */
+      if(!semanaJulgavel(c,sem))return;
       const hs=horasSemCompleta(c.id,sem), fg=folgasSemCompleta(c.id,sem);
       const virada=dias.some(p=>p.fora);
       const rot=virada?`${dias[0].d}/${dias[0].ym.slice(5)}–${dias[6].d}/${dias[6].ym.slice(5)}`
@@ -4371,15 +4410,14 @@ function renderGrade(){
       const semCurta=new Set(); let piorSem=null, rotPior='';
       sems.forEach(sm=>{
         const ds2=sm.filter(Boolean); if(!ds2.length)return;
-        const comp=semanaCompleta(sm); if(!comp.length)return;
-        if(comp.some(pp=>!pp.fora&&afastadoNoDia(c.id,pp.d)))return;  /* semana partida por afastamento */
+        if(!semanaJulgavel(c,sm))return;
         const fgs=folgasSemCompleta(c.id,sm);
         if(piorSem===null||fgs<piorSem){piorSem=fgs;rotPior=ds2[0]+'–'+ds2[ds2.length-1];}
         if(fgs<fmin&&temTurno)ds2.forEach(d=>semCurta.add(d));
       });
       const vem=domSegEntrada(c.id), vemSeq=seqEntrada(c.id);
       const foraCob=c.contaCob===false;
-      h+=`<tr${foraCob?' class="fora-cob"':''}><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:4px 8px"
+      h+=`<tr data-cid="${c.id}"${foraCob?' class="fora-cob"':''}><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:4px 8px"
         title="${esc(c.nome)} · ${esc(c.cargo)||'—'}${foraCob?' · FORA DA COBERTURA: aparece na grade para cobrir folga, mas não conta como gente do turno'+(c.alocadoEm?' (alocado em '+esc(c.alocadoEm)+')':''):''}">
         <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${esc(c.nome)}</b>
         <span style="font-size:10px;color:var(--fraco);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${esc(c.cargo)||'—'}${c.regime==='fixa'?' · fixa':''}${foraCob?' <span class="tag-cob">fora da cobertura</span>':''}</span></td>`;
@@ -4433,14 +4471,162 @@ function foraDoPadrao(){
     if(noRodizio(c)){const ds=domSeg(c.id),ld=limDom(c);
       if(ds>ld)m.push({q:'domingos seguidos',tem:ds,lim:ld});}
     const semRuins=semanas().filter(s=>s.filter(Boolean).length
-      && !semanaCompleta(s).some(p=>!p.fora&&afastadoNoDia(c.id,p.d))
+      && semanaJulgavel(c,s)
       && folgasSemCompleta(c.id,s)<fmin).length;
     if(semRuins)m.push({q:'semana(s) com menos de '+fmin+' folgas',tem:semRuins,lim:0});
     if(m.length)out.push({c,m});
   });
   return out;
 }
+/* ============ APONTAR A SEMANA CURTA NA GRADE ============
+   07/12/2026. Ele achou o JAILDO com 1 folga na semana e disse "o app não
+   acusou". Acusava — num aviso acima da grade que sai da tela assim que se
+   rola para dentro dela. Marquei a semana na linha, e aí veio o seguinte:
+   "apareceu muito erro, mostre onde está". Marcar não basta. Com 24 semanas
+   irregulares, ele precisa saber QUAL DIA mexer, não que a semana está errada.
+
+   O critério do dia sai das regras dele, não do meu gosto:
+   - sexta, sábado e domingo com o maior número de gente possível, então dia
+     cheio do setor é o último a virar folga;
+   - folga no começo da semana, que são os dias fracos;
+   - e nunca abrir furo: um dia que já está no limite da necessidade não entra
+     como sugestão sem aviso. */
+
+/* Uma semana só pode ser julgada quando ela é inteira E real.
+   - afastamento no meio: a pessoa não estava à disposição, não é escala curta;
+   - semana que entra num mês anterior ao primeiro mês da escala: ali não há
+     escala montada, só célula vazia, e célula vazia conta como folga neste
+     app. A semana de 28/dez a 3/jan aparecia com 4 ou 5 "folgas" que eram
+     dezembro em branco — um descanso que ninguém teve, e que ainda fazia a
+     semana passar no teste. Não dá para aprovar nem reprovar o que não foi
+     montado: essa semana fica de fora. */
+function semanaJulgavel(c,sem,ym){
+  const comp=semanaCompleta(sem,ym);
+  if(!comp.length)return false;
+  const ini=mesInicio();
+  if(ini&&comp.some(p=>p.ym<ini))return false;
+  if(comp.some(p=>!p.fora&&afastadoNoDia(c.id,p.d)))return false;
+  return true;
+}
+function semanasCurtasDe(c){
+  const fmin=D.cfg.folgasMin||2, out=[];
+  semanas().forEach((sm,i)=>{
+    const ds=sm.filter(Boolean); if(!ds.length)return;
+    if(!semanaJulgavel(c,sm))return;
+    let temTurno=false;
+    ds.forEach(d=>{const v=getE(c.id,d);
+      if(v&&v!=='F'&&v!=='FER'&&!ehAfast(v))temTurno=true;});
+    if(!temTurno)return;
+    const fg=folgasSemCompleta(c.id,sm);
+    if(fg<fmin)out.push({i, sem:sm, dias:ds, folgas:fg, faltam:fmin-fg,
+      rot:ds[0]+'–'+ds[ds.length-1]});
+  });
+  return out;
+}
+
+/* Os dias que podem virar folga, do melhor para o pior. */
+function candidatosFolga(c,sem){
+  const cheios=diasCheios(c.setorId), out=[];
+  sem.filter(Boolean).forEach(d=>{
+    const v=getE(c.id,d);
+    if(!v||v==='F'||v==='FER'||ehAfast(v))return;
+    const w=dsem(d);
+    const tem=escalados(c.setorId,d,v), prec=getDem(c.setorId,w,v);
+    out.push({d, turno:v, w, cheio:cheios.includes(w),
+      sobra: c.contaCob===false ? 99 : tem-prec,   /* quem não conta na cobertura nunca abre furo */
+      tem, prec});
+  });
+  /* dia fraco e com gente sobrando primeiro; dia cheio e no limite por último */
+  out.sort((a,b)=> (a.cheio?1:0)-(b.cheio?1:0)
+                || (b.sobra>0?1:0)-(a.sobra>0?1:0)
+                || b.sobra-a.sobra
+                || a.w-b.w);
+  return out;
+}
+
+function listaSemanasCurtas(){
+  const out=[];
+  EQ().forEach(c=>{
+    semanasCurtasDe(c).forEach(s=>{
+      const cand=candidatosFolga(c,s.sem);
+      out.push({c, ...s, cand, melhor:cand[0]||null});
+    });
+  });
+  return out.sort((a,b)=>a.dias[0]-b.dias[0]||a.c.nome.localeCompare(b.c.nome));
+}
+
+/* Leva o olho até a célula: rola a linha, pisca a semana. */
+function apontarSemana(cid,d0,d1){
+  const tr=document.querySelector(`#grade tbody tr[data-cid="${cid}"]`);
+  if(!tr)return;
+  try{tr.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){}
+  const cels=[...tr.querySelectorAll('td.cel')];
+  cels.forEach(td=>td.classList.remove('apontado'));
+  for(let d=d0;d<=d1;d++){
+    const td=cels[d-1]; if(!td)continue;
+    void td.offsetWidth; td.classList.add('apontado');
+  }
+  const prim=cels[d0-1];
+  if(prim)try{prim.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});}catch(e){}
+}
+
+function darFolgaSugerida(cid,dia){
+  const c=colabDe(cid); if(!c)return;
+  const v=getE(cid,dia);
+  const cheios=diasCheios(c.setorId), w=dsem(dia);
+  const tem=escalados(c.setorId,dia,v), prec=getDem(c.setorId,w,v);
+  const abreFuro=c.contaCob!==false && (tem-1)<prec;
+  let aviso='Dar folga a '+c.nome+' no dia '+dia+' ('+DIAS[w]+')?';
+  if(abreFuro)aviso+='\n\nATENÇÃO: esse turno fica com '+(tem-1)+' pessoa(s) para uma necessidade de '
+    +prec+'. Vai abrir furo de cobertura.';
+  if(cheios.includes(w))aviso+='\n\nE '+DIAS[w]+' é um dos dias cheios deste setor.';
+  if(!confirm(aviso))return;
+  setE(cid,dia,'F',true);
+  logar(`${c.nome}: folga no dia ${dia} para fechar o mínimo da semana`);
+  salvar(); renderTudo();
+  setTimeout(()=>apontarSemana(cid,Math.max(1,dia-3),Math.min(nDias(),dia+3)),120);
+}
+
+function renderSemanasCurtas(){
+  const el=document.getElementById('box-semcurta'); if(!el)return;
+  const L=listaSemanasCurtas();
+  if(!L.length){el.innerHTML=''; return;}
+  const curto=n=>{const p=String(n||'').split(/\s+/);
+    const seg=p.slice(1).find(w=>!/^(de|da|do|dos|das|e)$/i.test(w));
+    return seg?p[0]+' '+seg:p[0];};
+  let h=`<div class="nota at" style="margin-bottom:10px">
+    <b>${L.length} semana(s) abaixo do mínimo de ${D.cfg.folgasMin||2} folgas.</b>
+    O mínimo é por <b>semana</b>, não por mês — dá para fechar o mês certo e ter uma semana irregular.
+    Clique em <b>Apontar</b> para a grade ir até o lugar.</div>
+    <div class="rolar"><table><thead><tr>
+      <th>Quem</th><th style="text-align:center">Semana</th>
+      <th style="text-align:center">Folgas</th><th>Dia sugerido para a folga</th>
+      <th style="text-align:center"></th></tr></thead><tbody>`;
+  L.forEach(x=>{
+    const m=x.melhor;
+    const razao = !m ? 'sem dia disponível nesta semana'
+      : (m.cheio?'<b class="alerta">dia cheio</b> — ':'')
+        +DIAS[m.w]+' '+m.d
+        +(x.c.contaCob===false?' · não conta na cobertura'
+          : m.sobra>0?` · sobra ${m.sobra} no ${esc(turnoDe(m.turno)?.nome||'turno')}`
+          : m.sobra===0?` · <b class="alerta">no limite</b> (${m.tem} para ${m.prec})`
+          : ` · <b class="alerta">já falta gente</b> (${m.tem} para ${m.prec})`);
+    h+=`<tr><td><b>${esc(curto(x.c.nome))}</b><br>
+        <span style="font-size:10px;color:var(--fraco)">${esc(x.c.cargo)||'—'}</span></td>
+      <td style="text-align:center">${x.rot}</td>
+      <td style="text-align:center"><b class="ruim">${x.folgas}</b><br>
+        <span style="font-size:9px;color:var(--fraco)">falta ${x.faltam}</span></td>
+      <td style="font-size:12px">${razao}</td>
+      <td style="text-align:center;white-space:nowrap">
+        <button class="btn mini sec" onclick="apontarSemana('${x.c.id}',${x.dias[0]},${x.dias[x.dias.length-1]})">Apontar</button>
+        ${m?`<button class="btn mini terr" onclick="darFolgaSugerida('${x.c.id}',${m.d})">Folga dia ${m.d}</button>`:''}
+      </td></tr>`;
+  });
+  el.innerHTML=h+`</tbody></table></div>`;
+}
+
 function renderEscAvisos(){
+  try{renderSemanasCurtas();}catch(e){}   /* falha aqui nao derruba a grade */
   const el=document.getElementById('esc-avisos');if(!el)return;
   if(!EQ().length){el.innerHTML='';return;}
   const fora=foraDoPadrao();
@@ -5815,6 +6001,7 @@ function salvarCfg(){
   D.cfg.semDom=Math.max(1,+document.getElementById('c-sd').value||4);
   D.cfg.semDomF=Math.max(1,+document.getElementById('c-sdf').value||2);
   const cxs=document.getElementById('c-cxs'); if(cxs)D.cfg.setorCaixinha=cxs.value;
+  const mi=document.getElementById('c-mini'); if(mi)D.cfg.mesInicio=mi.value;
   const reg=document.getElementById('c-reg');
   if(reg){
     D.cfg.regime=reg.value;
@@ -5991,6 +6178,14 @@ function renderAjustes(){
   if(cxs)cxs.innerHTML='<option value="">— nenhum —</option>'
     +D.setores.map(st=>`<option value="${st.id}" ${D.cfg.setorCaixinha===st.id?'selected':''}>${esc(st.nome)}</option>`).join('');
   const reg=document.getElementById('c-reg'); if(reg)reg.value=D.cfg.regime||'presumido';
+  const mi=document.getElementById('c-mini');
+  if(mi){
+    const ms=Object.keys(D.escalaMes||{}).sort();
+    mi.innerHTML='<option value="">— usar todo o histórico —</option>'
+      +ms.map(ym=>`<option value="${ym}" ${D.cfg.mesInicio===ym?'selected':''}>${esc(rotMesDe(ym))}</option>`).join('');
+    mi.title='O app não herda sequência de dias nem de domingos de meses anteriores a este. '
+      +'Serve para ignorar meses vazios ou de teste, que davam a todo mundo um descanso que não existiu.';
+  }
   const alvo=D.cfg.jornada/(7-D.cfg.folgasMin);
   document.getElementById('lista-turnos').innerHTML=
     `<table><thead><tr><th>Cor · sigla · nome</th><th>Setores</th><th>Início</th><th>Sai</th><th>Volta</th><th>Fim</th><th style="text-align:center">Presença</th><th style="text-align:center">Intervalo</th><th style="text-align:center">Horas úteis</th><th></th></tr></thead><tbody>`
