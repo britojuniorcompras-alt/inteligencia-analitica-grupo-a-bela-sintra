@@ -5193,6 +5193,10 @@ function aplicarPosBolha(){
 function espalharLeque(){
   const el=document.getElementById('pincel');if(!el)return;
   const bts=[...el.querySelectorAll('.pb')];
+  /* Só a bolha usa leque. Em qualquer outro lugar (grade, lado, topo) os botões
+     não podem herdar o scale(0) da bolha fechada — eles ficavam visíveis, mas com
+     área zero, e o clique passava direto. */
+  if(!el.classList.contains('p-bolha')){bts.forEach(b=>{b.style.transform='';b.style.transitionDelay='';});return;}
   const aberta=el.classList.contains('aberta');
   const n=bts.length||1;
   bts.forEach((b,i)=>{
