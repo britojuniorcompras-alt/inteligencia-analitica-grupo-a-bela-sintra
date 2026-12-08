@@ -1935,6 +1935,57 @@ function addAfastamento(a){
   logar(`${colabDe(a.colabId)?.nome}: ${TIPOS_AF[a.tipo].nome} de ${brData(a.ini)} a ${brData(a.fim)}`);
   salvar();renderTudo();
 }
+/* ============ FERIAS: CONFERENCIA NO CADASTRO ============
+   Sugestao 3 da varredura de 07/12. Duas regras sobre o INICIO das ferias:
+   · CLT art. 134 §3º (reforcada pela Portaria MTE 2.041/2026, art. 4º §5º):
+     e' vedado comecar nos dois dias que antecedem feriado ou dia de repouso
+     semanal remunerado.
+   · Precedente Normativo 100 do TST: o inicio nao pode cair no proprio dia
+     de repouso ou feriado.
+   "Dia de repouso", para quem e' de rodizio, e' a FOLGA DA ESCALA — nao o
+   domingo. Por isso olho a celula crua (o que estava escalado, mesmo por
+   baixo das ferias) e a ponte. Sem escala no dia, conto o domingo como
+   repouso, que e' o caso de quem nao tem escala montada. Feriado conta
+   sempre, trabalhe a pessoa nele ou nao. */
+function repousoOuFeriado(cid,isoDia){
+  const f=feriadoEm(isoDia);
+  if(f&&f.tipo!=='facultativo')return 'feriado — '+f.nome;
+  const ym=isoDia.slice(0,7), d=+isoDia.slice(8);
+  const cru=x=>{const y=x.slice(0,7);return (mesInicio()&&y<mesInicio())?((D.ponte?.[cid]?.[x])||''):celulaCrua(y,cid,+x.slice(8));};
+  let v=cru(isoDia);
+  /* Folga de verdade numa 5x2 nao passa de 4 seguidas (fim de semana
+     dobrado). Cinco ou mais em fila e' enchimento — por baixo das ferias do
+     Alex Sandro esta' tudo em F — e nao diz qual seria o repouso dele: vira
+     "sem escala", e ai' vale o domingo. */
+  if(v==='F'){let n=1;
+    for(let k=1;k<=5&&cru(maisDias(isoDia,-k))==='F';k++)n++;
+    for(let k=1;k<=5&&cru(maisDias(isoDia,k))==='F';k++)n++;
+    if(n>=5)v='';}
+  if(v==='F')return 'folga dele na escala';
+  if(!ehTurno(v)&&dsemDe(ym,d)===6)return 'domingo (sem escala no dia)';
+  return '';
+}
+function inicioFeriasProibido(cid,ini){
+  const m0=repousoOuFeriado(cid,ini);
+  if(m0)return {dia:ini,k:0,motivo:m0,regra:'o início não pode cair em dia de repouso ou feriado (Precedente Normativo 100 do TST)'};
+  for(const k of [1,2]){
+    const x=maisDias(ini,k), m=repousoOuFeriado(cid,x);
+    if(m)return {dia:x,k,motivo:m,regra:'é vedado começar nos 2 dias antes de feriado ou repouso (CLT art. 134 §3º)'};
+  }
+  return null;
+}
+function primeiroInicioPermitido(cid,ini){
+  for(let k=1;k<=21;k++){const x=maisDias(ini,k); if(!inicioFeriasProibido(cid,x))return x;}
+  return null;
+}
+const DSEM_EXT=['segunda','terça','quarta','quinta','sexta','sábado','domingo'];
+const diaExt=iso=>DSEM_EXT[dsemDe(iso.slice(0,7),+iso.slice(8))]+' '+brData(iso).slice(0,5);
+function feriasForaDaRegra(){
+  return (D.afastamentos||[]).filter(a=>a.tipo==='ferias').map(a=>{
+    const p=inicioFeriasProibido(a.colabId,a.ini);
+    return p?{a,c:colabDe(a.colabId),p,sug:primeiroInicioPermitido(a.colabId,a.ini)}:null;
+  }).filter(Boolean);
+}
 function removerAfastamento(id){
   const a=(D.afastamentos||[]).find(x=>x.id===id);if(!a)return;
   if(!confirm(`Remover ${TIPOS_AF[a.tipo].nome} de ${colabDe(a.colabId)?.nome}?`))return;
@@ -5769,6 +5820,12 @@ function renderEscAvisos(){
   const semEscala=EQ().filter(c=>!c.cobertura&&c.naEscala!==false&&!afastadoMesInteiro(c.id)
     &&!Array.from({length:nDias()},(_,i)=>getE(c.id,i+1)).some(v=>v&&v!=='F'&&v!=='FER'&&!ehAfast(v)));
   const conferidos=EQ().length-semEscala.length;
+  const ffr=feriasForaDaRegra().filter(x=>x.a.ini.slice(0,7)<=mesAtivo&&x.a.fim.slice(0,7)>=mesAtivo);
+  const avisoFer=ffr.length
+    ? `<div class="nota" style="margin-top:6px;border-left:4px solid var(--vermelho)"><b>${ffr.length} férias com início proibido</b> — confirme a data real com o RH: `
+      +ffr.map(x=>`${esc(nomeCurto(x.c?.nome||''))} começa ${esc(diaExt(x.a.ini))} (${esc(diaExt(x.p.dia))} é ${esc(x.p.motivo)}${x.sug?'; pode a partir de '+esc(diaExt(x.sug)):''})`).join('; ')
+      +`. <button class="btn mini sec" onclick="irPara('equipe')">Ver férias</button></div>`
+    : '';
   /* mes comecado com buraco: tem turno, mas sobrou dia sem marcar. Esse dia
      tira a semana do julgamento — entao precisa aparecer, senao a semana
      some da conferencia em silencio. */
@@ -5787,7 +5844,7 @@ function renderEscAvisos(){
   if(!fora.length){
     el.innerHTML=`<div class="nota bo"><b>Ninguém fora do limite.</b> Dias seguidos, domingos e folga semanal conferidos em ${conferidos} pessoa(s).`
       +(furos?` Faltam pessoas em ${furos} turno(s) — isso é cobertura, não risco trabalhista. <button class="btn mini sec" style="margin-left:6px" onclick="irPara('sugestoes')">Ver</button>`:'')
-      +`</div>`+avisoBur+avisoSem;
+      +`</div>`+avisoFer+avisoBur+avisoSem;
     return;
   }
   /* "Francisco de Assis" cortado em duas palavras vira "Francisco de", que não
@@ -5816,7 +5873,7 @@ function renderEscAvisos(){
       <button class="btn mini sec" style="margin-top:8px" onclick="irPara('sugestoes')">Ver como corrigir</button>
       ${furos?`<div style="font-size:11px;color:var(--fraco);margin-top:7px">Além disso faltam pessoas em ${furos} turno(s) — isso é cobertura, não risco trabalhista.</div>`:''}
     </div>
-  </div>`+avisoBur+avisoSem;
+  </div>`+avisoFer+avisoBur+avisoSem;
 }
 function renderCobSemana(){
   const el=document.getElementById('cob-semana');if(!el)return;
@@ -6390,7 +6447,10 @@ function renderAfast(){
       +lista.map(a=>{const c=colabDe(a.colabId),ti=TIPOS_AF[a.tipo]||{nome:a.tipo,cor:'#888'};
         return `<tr><td><b>${esc(c?.nome||'(removido)')}</b></td>
           <td><span class="ponto" style="background:${ti.cor}"></span> ${esc(ti.nome)}</td>
-          <td>${brData(a.ini)} a ${brData(a.fim)}</td>
+          <td>${brData(a.ini)} a ${brData(a.fim)}${(()=>{if(a.tipo!=='ferias')return'';
+            const p=inicioFeriasProibido(a.colabId,a.ini); if(!p)return'';
+            const sug=primeiroInicioPermitido(a.colabId,a.ini);
+            return `<div style="color:var(--vermelho);font-size:11px;font-weight:700;margin-top:2px">Início proibido: ${esc(diaExt(p.dia))} é ${esc(p.motivo)}.${sug?' Primeira data que pode: '+esc(diaExt(sug))+'.':''}</div>`;})()}</td>
           <td style="text-align:center">${diasEntre(a.ini,a.fim)}</td>
           <td style="text-align:right"><button class="btn sec mini" onclick="removerAfastamento('${a.id}')">Remover</button></td></tr>`;}).join('')
       +`</tbody></table></div>`
@@ -6406,7 +6466,27 @@ function salvarAfastamento(){
   const c=colabDe(cid);
   const conflito=(D.afastamentos||[]).some(a=>a.colabId===cid&&!(fim<a.ini||ini>a.fim));
   if(conflito&&!confirm('Esta pessoa já tem afastamento que cruza esse período. Adicionar mesmo assim?'))return;
-  addAfastamento({colabId:cid,tipo,ini,fim});
+  let iniF=ini, fimF=fim, fora=false;
+  if(tipo==='ferias'){
+    const dur=diasEntre(ini,fim);
+    if(dur<5&&!confirm(`Férias de ${dur} dia(s).\n\nNenhum período de férias pode ter menos de 5 dias corridos (CLT art. 134 §1º).\n\nRegistrar mesmo assim?`))return;
+    const p=inicioFeriasProibido(cid,ini);
+    if(p){
+      const sug=primeiroInicioPermitido(cid,ini);
+      const txt=`${c?.nome}: férias começando ${diaExt(ini)} não pode.\n\n`
+        +`${diaExt(p.dia)} é ${p.motivo} — ${p.regra}.\n\n`;
+      if(sug&&confirm(txt+`Primeira data que pode: ${diaExt(sug)}.\n\nOK = começar em ${brData(sug)}, com os mesmos ${dur} dias (vai até ${brData(maisDias(sug,dur-1))})\nCancelar = não ajustar`)){
+        iniF=sug; fimF=maisDias(sug,dur-1);
+      }else{
+        if(!confirm(txt+'Registrar assim mesmo, na data proibida?\n\nFica marcado em vermelho na lista até ser corrigido.'))return;
+        fora=true;
+      }
+    }
+  }
+  /* mes protegido: a escala nao muda, mas os dias passam a aparecer como afastamento */
+  const protegidos=(D.cfg.mesesProtegidos||[]).filter(ym=>ym>=iniF.slice(0,7)&&ym<=fimF.slice(0,7));
+  if(protegidos.length&&!confirm(`O período cai em ${protegidos.map(rotMesDe).join(' e ')}, que ${protegidos.length>1?'estão protegidos':'está protegido'}.\n\nA escala montada não muda, mas esses dias passam a aparecer como ${TIPOS_AF[tipo]?.nome||'afastamento'} na grade e nos relatórios.\n\nContinuar?`))return;
+  addAfastamento({colabId:cid,tipo,ini:iniF,fim:fimF});
   document.getElementById('af-ini').value='';document.getElementById('af-fim').value='';
 }
 
