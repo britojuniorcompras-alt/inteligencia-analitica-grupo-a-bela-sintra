@@ -612,6 +612,8 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
 .cal .d.fe,.cal-leg .q.fe{background:#e9d7b8}
 .cal .d.fe{color:#7a6338}
 .cal .d.vz{background:transparent}
+.cal .d.sv,.cal-leg .q.sv{background:#fff;box-shadow:inset 0 0 0 1px #b7c2c8}
+.cal .d.sv{color:#8a969c;font-weight:500;outline:1px dashed #b7c2c8;outline-offset:-1px;box-shadow:none}
 .cal .d.dom{box-shadow:inset 0 0 0 2px #b33a3a}
 /* .mini7 saiu em 07/12: o cartao virou calendario do mes (.cal) */
 .barrinha{height:7px;background:var(--linha);border-radius:4px;overflow:hidden;margin-top:5px}
@@ -1271,6 +1273,15 @@ function carregar(){
     if(!localStorage.getItem(hoje))localStorage.setItem(hoje,raw);
   }catch(e){}
 
+  return migrar(o);
+}
+
+/* Varredura de 07/12: estas migracoes so' rodavam quando a base vinha do
+   navegador. A que vem da nuvem — a fonte principal — entrava crua, sem
+   padroes novos e sem limpeza. Agora os dois caminhos passam por aqui, e
+   toda migracao precisa poder rodar de novo sem estragar nada. */
+let MIGROU=false;
+function migrar(o){
   /* limpa resíduos de afastamento gravados como célula por versões anteriores */
   try{
     Object.values(o.escalaMes||{}).forEach(mes=>Object.values(mes||{}).forEach(pes=>{
@@ -1350,6 +1361,29 @@ function carregar(){
     if(c.contaCob===undefined)c.contaCob=true;
     if(!c.fixa||typeof c.fixa!=='object')c.fixa={0:'F',1:'F',2:'F',3:'F',4:'F',5:'F',6:'F'};
   }catch(e){}});
+  /* VAZIO NAO E' FOLGA (07/12). Mes em que a pessoa nao tem turno nenhum
+     nem afastamento nao e' um mes de 30 folgas: e' mes que ninguem montou
+     (as 22 da cozinha, caixa, padaria, copa, manobrista e servicos gerais em
+     jan e fev/2027). Essas celulas saem, e o dia passa a "nao montado".
+     Roda uma vez so', e so' do inicio da escala em diante. */
+  try{if(!o.cfg.migVazio){
+    const ids=new Set((o.turnos||[]).map(t=>t.id)), ini=o.cfg.mesInicio||'';
+    let n=0, p=0;
+    for(const ym in o.escalaMes||{}){
+      if(ini&&ym<ini)continue;
+      for(const cid in o.escalaMes[ym]){
+        const vals=Object.values(o.escalaMes[ym][cid]||{});
+        if(!vals.length||vals.some(v=>ids.has(v)))continue;
+        const temAf=(o.afastamentos||[]).some(a=>a.colabId===cid&&String(a.ini).slice(0,7)<=ym&&String(a.fim).slice(0,7)>=ym);
+        if(temAf)continue;
+        n+=vals.length; p++; delete o.escalaMes[ym][cid];
+      }
+    }
+    o.cfg.migVazio=1; MIGROU=true;
+    if(n){o.historico=o.historico||[];
+      o.historico.unshift({ts:new Date().toISOString(),mes:'',
+        txt:`Limpeza: ${n} célula(s) de folga em ${p} mês(es)-pessoa sem nenhum turno passaram a "não montado"`});}
+  }}catch(e){}
   return o;
 }
 /* ===================== GUARDA NA NUVEM =====================
@@ -1436,9 +1470,11 @@ async function carregarNuvem(){
   try{
     const linhas=await apiSB('/rest/v1/escala_dados?select=payload,updated_at,updated_by&unidade_id=eq.'+UNIDADE);
     if(linhas&&linhas.length&&linhas[0].payload){
-      D=Object.assign(JSON.parse(JSON.stringify(PADRAO)),linhas[0].payload);
+      MIGROU=false;
+      D=migrar(Object.assign(JSON.parse(JSON.stringify(PADRAO)),linhas[0].payload));
       VERSAO=linhas[0].updated_at; QUEM_SALVOU=linhas[0].updated_by;
       SUJO=false; CONFLITO=null;
+      if(MIGROU)setTimeout(()=>{try{salvar();}catch(e){}},0);   /* devolve a base migrada para a nuvem */
       const n=repararSetores();
       if(n){console.warn('escala: '+n+' pessoa(s) apontavam para setor inexistente — realocadas');salvar();}
       NUVEM='ok';
@@ -1671,7 +1707,19 @@ function semanasFonte(ym){
   return cheias.length?cheias:s;
 }
 function rotMesDe(ym){const[a,m]=ym.split('-').map(Number);return MESES[m-1]+' '+a;}
-function getEm(ym,c,d){return D.escalaMes?.[ym]?.[c]?.[d]??'F';}
+/* Varredura de 07/12: getE respeitava ferias/afastamento, getEm (a leitura
+   de outro mes) nao. As celulas de quem esta de ferias guardam o turno que
+   estava la antes — as do Aristides em fev/2027 tem 20 turnos por baixo das
+   ferias. Voltando no dia 1, o app herdava o mes de ferias como "dias
+   seguidos trabalhados" e acusava 6 seguidos em quem descansou 28. As duas
+   portas agora dizem a mesma coisa. Quem precisar do valor cru da celula
+   usa celulaCrua(). */
+function celulaCrua(ym,c,d){return D.escalaMes?.[ym]?.[c]?.[d]??'';}
+function getEm(ym,c,d){
+  const a=afastamentoEm(c,ym+'-'+String(d).padStart(2,'0'));
+  if(a)return 'AF:'+a.tipo;
+  return celulaCrua(ym,c,d);
+}
 function mesSeguinte(ym){const[a,m]=ym.split('-').map(Number);const d=new Date(a,m,1);
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
 function setEm(ym,c,d,v,man){
@@ -1702,9 +1750,22 @@ function iSem(){const s=semanas();
 function getE(c,d){
   const a=afastadoNoDia(c,d);
   if(a)return 'AF:'+a.tipo;
-  return D.escalaMes?.[mesAtivo]?.[c]?.[d]??'F';
+  return D.escalaMes?.[mesAtivo]?.[c]?.[d]??'';
 }
 const ehAfast=v=>typeof v==='string'&&v.startsWith('AF:');
+/* ============ VAZIO NAO E' FOLGA ============
+   Sugestao 1 da varredura de 07/12, pedida por ele ("pode comecar"). Ate
+   aqui uma celula vazia valia como folga. Isso causou quatro erros: folgas
+   fantasma de dezembro, caixinha paga a quem nao trabalhou, 22 pessoas sem
+   escala passando no verde e o risco de -180h no banco. Agora sao tres
+   estados, e so' um turno de verdade conta como trabalho:
+     turno  -> trabalha          'F' -> folga          '' -> nao montado
+   Dia nao montado nao e' trabalho nem folga: semana com dia assim nao e'
+   julgada, e o app avisa que falta marcar. */
+const _turnoIds=()=>{const k=D.turnos.map(t=>t.id).join('|');
+  if(_turnoIds.k!==k){_turnoIds.k=k;_turnoIds.s=new Set(D.turnos.map(t=>t.id));}return _turnoIds.s;};
+const ehTurno=v=>!!v&&_turnoIds().has(v);
+const naoMontado=v=>!v;
 function ehMan(c,d){return !!(D.manuais?.[mesAtivo]||{})[c+'-'+d];}
 function setE(c,d,v,man){
   D.escalaMes[mesAtivo]=D.escalaMes[mesAtivo]||{};
@@ -1721,7 +1782,7 @@ function marcarFalta(c,d,on){
   if(!D.faltas[k].length) delete D.faltas[k];
   salvar();renderTudo();
 }
-const trabalha=(c,d)=>{const v=getE(c,d);return v!=='F'&&v!=='FER'&&!ehAfast(v)&&!faltou(c,d);};
+const trabalha=(c,d)=>ehTurno(getE(c,d))&&!faltou(c,d);
 function horasMes(c){let t=0;for(let d=1;d<=nDias();d++)if(trabalha(c,d))t+=turnoDe(getE(c,d))?.horas||0;return h1(t);}
 function horasSem(c,s){let t=0;s.forEach(d=>{if(d&&trabalha(c,d))t+=turnoDe(getE(c,d))?.horas||0;});return h1(t);}
 function folgasSem(c,s){let n=0;s.forEach(d=>{if(d&&getE(c,d)==='F')n++;});return n;}
@@ -1749,7 +1810,7 @@ function semanaCompleta(sem,ym){
 function valorEm(cid,p){return p.fora?getEm(p.ym,cid,p.d):getE(cid,p.d);}
 function trabalhaEm(cid,p){
   const v=valorEm(cid,p);
-  if(v==='F'||v==='FER'||ehAfast(v))return false;
+  if(!ehTurno(v))return false;
   /* falta lançada também não é hora trabalhada — igual ao `trabalha` do mês.
      Só sei consultar faltas do mês ativo; nos dias do mês vizinho conto o
      turno como trabalhado, que é o que a escala publicada diz. */
@@ -1786,6 +1847,7 @@ function afastamentoEm(cid,isoDia){
   return (D.afastamentos||[]).find(a=>a.colabId===cid&&isoDia>=a.ini&&isoDia<=a.fim)||null;
 }
 function afastadoNoDia(cid,d){return afastamentoEm(cid,iso(d));}
+function afastadoMesInteiro(cid){for(let d=1;d<=nDias();d++)if(!afastadoNoDia(cid,d))return false;return true;}
 function addAfastamento(a){
   D.afastamentos.push(Object.assign({id:uid()},a));
   logar(`${colabDe(a.colabId)?.nome}: ${TIPOS_AF[a.tipo].nome} de ${brData(a.ini)} a ${brData(a.fim)}`);
@@ -2005,6 +2067,7 @@ function saldoMes(cid,ym){
       if(!dias.length)return;
       const afast=dias.filter(d=>afastadoNoDia(cid,d)).length;
       if(afast===dias.length)return;
+      if(dias.some(d=>!afastadoNoDia(cid,d)&&naoMontado(getE(cid,d))))return;
       const prop=(dias.length-afast)/7;
       saldo += horasSem(cid,sem)-(c.jornada||D.cfg.jornada)*prop;
     });
@@ -2015,7 +2078,16 @@ function saldoMes(cid,ym){
 function mesesComEscala(){return Object.keys(D.escalaMes||{}).sort();}
 function bancoAcumulado(cid,ateYm){
   let t=0;
-  mesesComEscala().forEach(ym=>{if(ym<=ateYm)t+=saldoMes(cid,ym);});
+  mesesComEscala().forEach(ym=>{
+    if(ym>ateYm)return;
+    /* antes do inicio da escala nao ha' historia que preste (dezembro) */
+    if(mesInicio()&&ym<mesInicio())return;
+    /* mes sem nenhum turno para a pessoa e' mes que ninguem montou, nao
+       mes inteiro de folga: nao pode virar -180h no banco */
+    const linha=D.escalaMes[ym]?.[cid]||{};
+    if(!Object.values(linha).some(ehTurno))return;
+    t+=saldoMes(cid,ym);
+  });
   (D.ajustesBanco||[]).forEach(a=>{if(a.colabId===cid&&String(a.data).slice(0,7)<=ateYm)t+=+a.horas||0;});
   return h1(t);
 }
@@ -2092,8 +2164,7 @@ function trabalhouEm(cid,isoDia){
   if(afastamentoEm(cid,isoDia))return false;
   if((D.faltas?.[isoDia]||[]).includes(cid))return false;
   const ym=isoDia.slice(0,7), d=+isoDia.slice(8);
-  const v=D.escalaMes?.[ym]?.[cid]?.[d]??'F';
-  return v!=='F'&&v!=='FER'&&!ehAfast(v);
+  return ehTurno(D.escalaMes?.[ym]?.[cid]?.[d]);
 }
 /* O primeiro mes da escala. Antes disto nao ha historia que preste: o mes de
    dezembro/2026 tinha 1.616 celulas e 72 turnos — praticamente tudo folga —
@@ -2152,8 +2223,7 @@ function seqEntrada(cid){
   if(mesInicio()&&ant<mesInicio())return 0;
   let run=0;
   for(let d=n;d>=1;d--){
-    const v=getEm(ant,cid,d);
-    if(v==='F'||v==='FER'||ehAfast(v))break;
+    if(!ehTurno(getEm(ant,cid,d)))break;
     run++;
   }
   return run;
@@ -3078,8 +3148,8 @@ function perdasDaCopia(pares,alvos){
     pares.forEach(([de,para])=>{
       if(de===para)return;
       const o=getE(c.id,de), d=getE(c.id,para);
-      const oVazio=(o==='F'||o==='FER'||ehAfast(o));
-      const dCheio=!(d==='F'||d==='FER'||ehAfast(d));
+      const oVazio=!ehTurno(o);
+      const dCheio=ehTurno(d);
       if(oVazio&&dCheio)apaga++;
     });
     if(apaga)fora.push({nome:c.nome,dias:apaga});
@@ -3208,7 +3278,8 @@ function acaoProximoMes(){
         for(let k=0;k<7;k++){
           if(!sd[k]||!so[k])continue;
           const o=getEm(origem,c.id,so[k]), dst=getEm(prox,c.id,sd[k]);
-          if((o==='F'||o==='FER'||ehAfast(o))&&!(dst==='F'||dst==='FER'||ehAfast(dst)))apaga++;
+          /* dia de ferias na origem e' pulado na copia: nao apaga nada */
+          if((o==='F'||o==='FER'||!o)&&ehTurno(dst))apaga++;
         }});
       if(apaga)perdas.push({nome:c.nome,dias:apaga});
     });
@@ -3509,15 +3580,16 @@ function dadosRelato(){
   });
   const porSetor=ordemHierarquica();
   for(let d=1;d<=n;d++){
-    const trab=[],folga=[],afast=[];
+    const trab=[],folga=[],afast=[],sem=[];
     time.slice().sort(porSetor).forEach(c=>{
       const af=afastadoNoDia(c.id,d);
       if(af){afast.push({c,tipo:rotAfast(af)});return;}
       const v=getE(c.id,d);
-      if(v&&v!=='F'&&v!=='FER'&&!ehAfast(v))trab.push({c,turno:turnoDe(v)});
-      else folga.push({c});
+      if(ehTurno(v))trab.push({c,turno:turnoDe(v)});
+      else if(v==='F'||v==='FER')folga.push({c});
+      else sem.push({c});                 /* nao montado: nem trabalha nem folga */
     });
-    out.push({d, w:dsem(d), trab, folga, afast});
+    out.push({d, w:dsem(d), trab, folga, afast, sem});
   }
   return out;
 }
@@ -4018,6 +4090,7 @@ const FORA_UNIDADE_TX='só vem terça e quarta';
 function rotCel(v){
   if(ehAfast(v))return TIPOS_AF[v.slice(3)]?.cod||'AF';
   if(v==='F')return'F';if(v==='FER')return'FÉ';
+  if(!v)return'';                        /* nao montado: celula em branco */
   const t=turnoDe(v);return t?(t.cod||t.nome.charAt(0).toUpperCase()):'?';}
 /* No modo forte a célula recebe a cor do turno cheia, com a letra branca:
    de longe a pessoa lê o bloco de cor, não a letrinha. No modo suave fica o
@@ -4029,6 +4102,10 @@ function estCel(v){
     return forte?`background:${a.cor};color:#fff;border-color:${a.cor}`
                 :`background:${a.cor}26;color:${a.cor};border-color:${a.cor}55`;}
   if(v==='F'||v==='FER')return'';
+  /* nao montado: so' borda tracejada. Um hachurado em gradiente repetido,
+     impresso a 250% com centenas de celulas em branco, gerou um PDF grande
+     demais para existir (t_letra, 07/12). Borda tracejada nao pesa nada. */
+  if(!v)return'background:#fff;border:1px dashed #b7c2c8';
   const t=turnoDe(v);if(!t||!t.cor)return'';
   return forte?`background:${t.cor};color:#fff;border-color:${t.cor}`
               :`background:${t.cor}22;color:${t.cor};border-color:${t.cor}55`;}
@@ -5124,7 +5201,7 @@ function renderLegenda(){
   EQ().filter(c=>!sv||c.setorId===sv).forEach(c=>{ for(let d=1;d<=nDias();d++){
     const v=getE(c.id,d);
     if(!v)continue;
-    if(v==='F')temF=true; else if(v==='FER'||ehAfast(v))temFer=true; else usados.add(v);
+    if(v==='F')temF=true; else if(v==='FER'||ehAfast(v))temFer=true; else if(v)usados.add(v);
   }});
   const marca=em=>em?'':' class="leg-nao-usado"';
   el.innerHTML=`<div class="grade g3" id="leg-letras" style="margin-bottom:13px">
@@ -5234,7 +5311,7 @@ function renderGrade(){
         const v=getE(c.id,d), fal=faltou(c.id,d), af=ehAfast(v)?TIPOS_AF[v.slice(3)]:null;
         const cls=fal?'falta':(af?'fer':(v==='F'?'f':(v==='FER'?'fer':'')));
         const fer=feriadoNoDia(d);
-        const nm=fal?'FALTA':(af?af.nome:(v==='F'?'Folga':(v==='FER'?'Férias':turnoDe(v)?.nome+' '+turnoDe(v)?.inicio+'–'+turnoDe(v)?.fim)))
+        const nm=fal?'FALTA':(af?af.nome:(v==='F'?'Folga':(v==='FER'?'Férias':(!v?'Sem escala — dia ainda não montado':turnoDe(v)?.nome+' '+turnoDe(v)?.inicio+'–'+turnoDe(v)?.fim))))
           +(fer?' · feriado: '+fer.nome:'');
         h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}${(()=>{const r=semRuim.get(d); return r? ' sem-ruim'+(r.ini?' sem-ini':'')+(r.fim?' sem-fim':'') : '';})()}${mvPara.has(d)?' mv-para':''}"
           ${mvPara.has(d)?`title="${mvPara.get(d).de!=null?`Dia sugerido para a folga, que sai do dia ${mvPara.get(d).de}`:'Dia sugerido para uma folga a mais'} — fecha a semana ${esc(mvPara.get(d).semana)}."`
@@ -5317,6 +5394,8 @@ function semanaJulgavel(c,sem,ym){
   const ini=mesInicio();
   if(ini&&comp.some(p=>p.ym<ini))return false;
   if(comp.some(p=>!p.fora&&afastadoNoDia(c.id,p.d)))return false;
+  /* dia nao montado: nao da' para dizer que faltou folga nem que sobrou */
+  if(comp.some(p=>!foraDoPeriodo(p)&&naoMontado(valorEm(c.id,p))))return false;
   return true;
 }
 function semanasCurtasDe(c){
@@ -5504,10 +5583,34 @@ function renderEscAvisos(){
   const fora=foraDoPadrao();
   const s=analisar();
   const furos=s.filter(x=>x.nivel==='c'&&/·.*dia \d/.test(x.titulo)).length;
+  /* Varredura de 07/12: o selo verde dizia "conferidos em 52 pessoas" e
+     contava como certas 22 que nao tinham escala nenhuma (cozinha, caixa,
+     padaria, copa, manobrista, servicos gerais: o mes inteiro em folga).
+     Folga o mes todo nao estoura limite maximo nenhum, entao passava. Agora
+     quem nao tem um turno sequer no mes e' contado a parte, como "sem escala
+     montada", e nao entra no "conferido". */
+  const semEscala=EQ().filter(c=>!c.cobertura&&c.naEscala!==false&&!afastadoMesInteiro(c.id)
+    &&!Array.from({length:nDias()},(_,i)=>getE(c.id,i+1)).some(v=>v&&v!=='F'&&v!=='FER'&&!ehAfast(v)));
+  const conferidos=EQ().length-semEscala.length;
+  /* mes comecado com buraco: tem turno, mas sobrou dia sem marcar. Esse dia
+     tira a semana do julgamento — entao precisa aparecer, senao a semana
+     some da conferencia em silencio. */
+  const buracos=EQ().filter(c=>!c.cobertura&&c.naEscala!==false&&!semEscala.includes(c)).map(c=>{
+    const ds=[];for(let d=1;d<=nDias();d++)if(!afastadoNoDia(c.id,d)&&naoMontado(getE(c.id,d)))ds.push(d);
+    return {c,ds};}).filter(x=>x.ds.length);
+  const avisoBur=buracos.length
+    ? `<div class="nota" style="margin-top:6px;border-left:4px solid var(--vermelho)"><b>${buracos.length} pessoa(s) com dia sem marcação em ${esc(rotMes())}</b> — semana com dia em branco não entra na conferência de folgas, então marque turno ou folga: `
+      +buracos.slice(0,8).map(x=>`${esc(nomeCurto(x.c.nome))} (dia${x.ds.length>1?'s':''} ${x.ds.slice(0,5).join(', ')}${x.ds.length>5?'…':''})`).join('; ')
+      +(buracos.length>8?` e mais ${buracos.length-8}`:'')+`.</div>`
+    : '';
+  const avisoSem=semEscala.length
+    ? `<div class="nota" style="margin-top:6px;border-left:4px solid var(--amarelo,#c9a227)"><b>${semEscala.length} pessoa(s) sem escala montada em ${esc(rotMes())}</b> — o mês inteiro está em folga, então não há o que conferir: `
+      +esc([...new Set(semEscala.map(c=>setorDe(c.setorId).nome))].join(', '))+`.</div>`
+    : '';
   if(!fora.length){
-    el.innerHTML=`<div class="nota bo"><b>Ninguém fora do limite.</b> Dias seguidos, domingos e folga semanal conferidos em ${EQ().length} pessoa(s).`
+    el.innerHTML=`<div class="nota bo"><b>Ninguém fora do limite.</b> Dias seguidos, domingos e folga semanal conferidos em ${conferidos} pessoa(s).`
       +(furos?` Faltam pessoas em ${furos} turno(s) — isso é cobertura, não risco trabalhista. <button class="btn mini sec" style="margin-left:6px" onclick="irPara('sugestoes')">Ver</button>`:'')
-      +`</div>`;
+      +`</div>`+avisoBur+avisoSem;
     return;
   }
   /* "Francisco de Assis" cortado em duas palavras vira "Francisco de", que não
@@ -5536,7 +5639,7 @@ function renderEscAvisos(){
       <button class="btn mini sec" style="margin-top:8px" onclick="irPara('sugestoes')">Ver como corrigir</button>
       ${furos?`<div style="font-size:11px;color:var(--fraco);margin-top:7px">Além disso faltam pessoas em ${furos} turno(s) — isso é cobertura, não risco trabalhista.</div>`:''}
     </div>
-  </div>`;
+  </div>`+avisoBur+avisoSem;
 }
 function renderCobSemana(){
   const el=document.getElementById('cob-semana');if(!el)return;
@@ -5575,12 +5678,13 @@ function renderCartoes(){
   el.innerHTML=`<div class="cal-leg"><b>${esc(rotMes())}</b>
       <span><i class="q t"></i>trabalha</span>
       <span><i class="q f"></i>folga</span>
-      <span><i class="q fe"></i>férias / afastado</span></div>`
+      <span><i class="q fe"></i>férias / afastado</span>
+      <span><i class="q sv"></i>sem escala</span></div>`
   +setoresVis().map(st=>{
     const time=timeDe(st.id);if(!time.length)return'';
     return `<div style="margin-bottom:16px"><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul);margin-bottom:9px"><span class="ponto" style="background:${st.cor}"></span> ${esc(st.nome)}</h3>
     <div class="grade g3">${time.map(c=>{
-      let nt=0,nf=0,na=0;
+      let nt=0,nf=0,na=0,nv=0;
       let cel='';
       for(let k=0;k<vazios;k++)cel+='<div class="d vz"></div>';
       for(let d=1;d<=n;d++){
@@ -5589,15 +5693,16 @@ function renderCartoes(){
         if(af||ehAfast(v)||v==='FER'){
           cl='fe'; na++;
           dica=af?rotAfast(af):(v==='FER'?'Férias':(TIPOS_AF[v.slice(3)]?.nome||'Afastado'));
-        }else if(v&&v!=='F'){
+        }else if(ehTurno(v)){
           cl='t'; nt++;
           dica='Trabalha'+(t?' · '+t.nome+' · '+(t.inicio||'')+' às '+(t.fim||''):'');
-        }else{ cl='f'; nf++; dica='Folga'; }
+        }else if(v==='F'){ cl='f'; nf++; dica='Folga'; }
+        else{ cl='sv'; nv++; dica='Sem escala — dia ainda não montado'; }
         if(dsem(d)===6)cl+=' dom';
         cel+=`<div class="d ${cl}" title="${esc(DC[dsem(d)])} ${d} · ${esc(dica)}">${d}</div>`;
       }
       return `<div class="pes"><h4>${esc(c.nome)}</h4>
-      <div class="fn">${esc(c.cargo)||'—'} · <b>${nt}</b> trabalha · <b>${nf}</b> folga${na?' · '+na+' afast.':''}</div>
+      <div class="fn">${esc(c.cargo)||'—'} · ${nv===n?'<b>sem escala neste mês</b>':`<b>${nt}</b> trabalha · <b>${nf}</b> folga${na?' · '+na+' afast.':''}${nv?' · <b>'+nv+'</b> sem escala':''}`}</div>
       <div class="cal">${cab}${cel}</div></div>`;
     }).join('')}</div></div>`;}).join('');
 }
@@ -6141,7 +6246,12 @@ function salvarAfastamento(){
 
    Nada é aplicado sozinho: ele vê atual x proposto e decide. */
 
-function mesesComEscala(sid){
+/* Varredura de 07/12: esta funcao se chamava mesesComEscala, o mesmo nome da
+   que o banco de horas usa. Em JavaScript a segunda declaracao apaga a
+   primeira sem aviso: o banco chamava esta aqui sem setor, recebia lista
+   vazia e somava so' os ajustes manuais — as horas a mais e a menos das
+   escalas nunca entraram no acumulado. */
+function mesesComEscalaSetor(sid){
   const out=[];
   for(const ym in (D.escalaMes||{})){
     const n=EQ().filter(c=>c.setorId===sid)
@@ -6160,7 +6270,7 @@ const mediana=a=>{
 /* Para cada dia da semana e turno: quantos do piso estavam escalados nos dias
    já montados. Dias em branco não entram — um mês pela metade não é régua. */
 function lerDaEscala(sid){
-  const meses=mesesComEscala(sid), turnos=turnosDoSetor(sid);
+  const meses=mesesComEscalaSetor(sid), turnos=turnosDoSetor(sid);
   const time=EQ().filter(c=>c.setorId===sid&&c.contaCob!==false);
   const amostras={};
   turnos.forEach(t=>{for(let w=0;w<7;w++)amostras[w+'|'+t.id]=[];});
@@ -6274,7 +6384,7 @@ function blocoPrevia(L){
 function renderDem(){
   document.getElementById('blocos-dem').innerHTML=D.setores.map(s=>{
     const n=D.colaboradores.filter(c=>c.setorId===s.id).length;
-    const temEsc=mesesComEscala(s.id).length;
+    const temEsc=mesesComEscalaSetor(s.id).length;
     let h=`<div class="card"><h3><span class="ponto" style="background:${s.cor}"></span>${esc(s.nome)} <span class="tag">${n} na equipe</span>
       ${temEsc?`<button class="btn sec mini" style="float:right" onclick="previaCobertura('${s.id}')">${PREVIA_COB&&PREVIA_COB.sid===s.id?'Fechar':'Ler da escala'}</button>`:''}</h3>
       <div class="rolar"><table><thead><tr><th>Turno</th>${DC.map(d=>`<th style="text-align:center">${d}</th>`).join('')}<th style="text-align:center">h/sem</th></tr></thead><tbody>`;
@@ -6572,6 +6682,7 @@ function dadosFech(c){
     if(faltou(c.id,d)){fal++;continue;}
     if(ehAfast(v)){afa++;continue;}
     if(v==='F'||v==='FER'){folg++;continue;}
+    if(!ehTurno(v))continue;              /* dia nao montado */
     trab++;hs+=turnoDe(v)?.horas||0;
     if(dsem(d)===6)dom++;
     const f=feriadoNoDia(d);
