@@ -620,6 +620,8 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
 .barrinha>div{height:100%;border-radius:4px}
 .rod{text-align:center;font-size:11px;color:var(--fraco);padding:22px;border-top:1px solid var(--borda);margin-top:26px}
 #cabimp{display:none}
+#grade.protegido td .cel,#grade.protegido td button{cursor:not-allowed}
+@media print{#bt-protege,#box-ponte{display:none!important}}
 @media(max-width:640px){
   main{padding:14px 12px 60px}.card{padding:13px}h2{font-size:18px}
   .barra-in{gap:13px;padding:8px 12px}.bi b{font-size:13px}
@@ -875,6 +877,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
     <button class="btn sec" onclick="andarMes(-1)">◀</button>
     <b id="rot-mes" style="min-width:150px;text-align:center"></b>
     <button class="btn sec" onclick="andarMes(1)">▶</button>
+    <button id="bt-protege" class="btn mini sec" onclick="alternarProtecao()"></button>
     <button class="btn terr" onclick="gerarMes()">Gerar mês</button>
     <button class="btn sec" onclick="gerarSemana()">Gerar semana ativa</button>
     <button class="btn vd" onclick="otimizar()">Otimizar folgas</button>
@@ -938,6 +941,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   <div id="veu-pincel" onclick="fecharBolha()"></div>
   <div id="pincel-casa"><div id="pincel"></div></div>
   <div id="visual"></div>
+  <div id="box-ponte"></div>
   <div id="esc-avisos"></div>
   <div id="box-semcurta"></div>
   <div id="conselho"></div>
@@ -1233,7 +1237,7 @@ const PADRAO={
     {id:'t2',nome:'Jantar',inicio:'16:00',fim:'00:24',intervalo:0,horas:8.4,cor:'#7b4b94',cod:'J'},
     {id:'t3',nome:'Intermediário',inicio:'12:00',fim:'21:24',intervalo:1,horas:8.4,cor:'#2e7d5b',cod:'I'}
   ],
-  colaboradores:[], demanda:{}, escalaMes:{}, manuais:{}, faltas:{},
+  colaboradores:[], demanda:{}, escalaMes:{}, manuais:{}, faltas:{}, ponte:{},
   afastamentos:[], feriados:[], modelos:[], historico:[], ajustesBanco:[],
   /* por mes: {faturamento, total} da taxa de servico. Mora aqui dentro, que e
      o que vai para o Supabase com a protecao por unidade — nunca no arquivo
@@ -1292,6 +1296,7 @@ function migrar(o){
   /* cada migração isolada: uma falha não leva o resto junto */
   try{o.cfg=Object.assign({},PADRAO.cfg,o.cfg||{});}catch(e){}
   try{o.faltas=o.faltas||{};o.manuais=o.manuais||{};o.escalaMes=o.escalaMes||{};o.demanda=o.demanda||{};
+    if(!o.ponte||typeof o.ponte!=='object')o.ponte={};
     ['afastamentos','feriados','modelos','historico','ajustesBanco'].forEach(k=>{if(!Array.isArray(o[k]))o[k]=[];});
     if(o.cfg.maxFerias===undefined)o.cfg.maxFerias=1;
     if(o.cfg.semDom===undefined)o.cfg.semDom=4;      /* Portaria MTE 2.041/2026, art. 4º §5º */
@@ -1371,6 +1376,7 @@ function migrar(o){
     let n=0, p=0;
     for(const ym in o.escalaMes||{}){
       if(ini&&ym<ini)continue;
+      if((o.cfg.mesesProtegidos||[]).includes(ym))continue;   /* mes protegido: intocavel */
       for(const cid in o.escalaMes[ym]){
         const vals=Object.values(o.escalaMes[ym][cid]||{});
         if(!vals.length||vals.some(v=>ids.has(v)))continue;
@@ -1383,6 +1389,17 @@ function migrar(o){
     if(n){o.historico=o.historico||[];
       o.historico.unshift({ts:new Date().toISOString(),mes:'',
         txt:`Limpeza: ${n} célula(s) de folga em ${p} mês(es)-pessoa sem nenhum turno passaram a "não montado"`});}
+  }}catch(e){}
+  /* Meses protegidos, primeira vez: os meses que ja tem escala de verdade
+     (100+ turnos) entram protegidos — em jan/2027 sao jan e fev, os que ele
+     levou semanas para fechar. Roda uma vez; depois e' o cadeado dele. */
+  try{if(!o.cfg.migProtege){
+    const ids=new Set((o.turnos||[]).map(t=>t.id)), ini=o.cfg.mesInicio||'';
+    o.cfg.mesesProtegidos=Object.keys(o.escalaMes||{}).filter(ym=>(!ini||ym>=ini)
+      &&Object.values(o.escalaMes[ym]||{}).reduce((a,l)=>a+Object.values(l||{}).filter(v=>ids.has(v)).length,0)>=100).sort();
+    o.cfg.migProtege=1; MIGROU=true;
+    if(o.cfg.mesesProtegidos.length){o.historico=o.historico||[];
+      o.historico.unshift({ts:new Date().toISOString(),mes:'',txt:`Protegidos: ${o.cfg.mesesProtegidos.join(', ')}`});}
   }}catch(e){}
   return o;
 }
@@ -1722,7 +1739,40 @@ function getEm(ym,c,d){
 }
 function mesSeguinte(ym){const[a,m]=ym.split('-').map(Number);const d=new Date(a,m,1);
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+/* ============ MESES PROTEGIDOS ============
+   Pedido dele em 07/12: "demoramos muito tempo para fazer essa escala de
+   janeiro e fevereiro, cuidado para nao modificar e nem apagar". Mes
+   protegido nao aceita escrita de ninguem: gerador, copia de mes, correcao
+   automatica, pincel, limpar mes, migracao. Toda escrita na escala passa por
+   setE/setEm, entao a trava mora nelas. A unica excecao e' a simulacao das
+   sugestoes, que escreve e desfaz no mesmo instante (simularDia) — sem ela
+   as sugestoes de um mes protegido nao conseguiriam medir nada. Faltas e
+   ferias continuam livres: sao fatos que acontecem, nao a escala montada. */
+const mesProtegido=ym=>(D.cfg.mesesProtegidos||[]).includes(ym);
+let SIMULANDO=0, BARRADOS=0, _avisoProt=0;
+function barrarProtegido(ym){
+  if(SIMULANDO>0||!mesProtegido(ym))return false;
+  BARRADOS++;
+  const agora=Date.now();
+  if(agora-_avisoProt>2000){_avisoProt=agora;
+    setTimeout(()=>alert(`${rotMesDe(ym)} está protegido — nada foi alterado.\n\nPara mexer nele, clique em "Protegido" ao lado do nome do mês.`),0);}
+  return true;
+}
+function alternarProtecao(ym){
+  ym=ym||mesAtivo;
+  const lista=(D.cfg.mesesProtegidos||[]).slice();
+  if(lista.includes(ym)){
+    if(!confirm(`Desproteger ${rotMesDe(ym)}?\n\nA partir daqui o gerador, as cópias de mês, as correções automáticas e o pincel podem mudar este mês.`))return;
+    D.cfg.mesesProtegidos=lista.filter(x=>x!==ym);
+    logar(`${rotMesDe(ym)} desprotegido`);
+  }else{
+    D.cfg.mesesProtegidos=lista.concat(ym).sort();
+    logar(`${rotMesDe(ym)} protegido`);
+  }
+  salvar();renderTudo();
+}
 function setEm(ym,c,d,v,man){
+  if(barrarProtegido(ym))return;
   D.escalaMes[ym]=D.escalaMes[ym]||{};
   D.escalaMes[ym][c]=D.escalaMes[ym][c]||{};
   D.escalaMes[ym][c][d]=v;
@@ -1768,6 +1818,7 @@ const ehTurno=v=>!!v&&_turnoIds().has(v);
 const naoMontado=v=>!v;
 function ehMan(c,d){return !!(D.manuais?.[mesAtivo]||{})[c+'-'+d];}
 function setE(c,d,v,man){
+  if(barrarProtegido(mesAtivo))return;
   D.escalaMes[mesAtivo]=D.escalaMes[mesAtivo]||{};
   D.escalaMes[mesAtivo][c]=D.escalaMes[mesAtivo][c]||{};
   D.escalaMes[mesAtivo][c][d]=v;
@@ -1807,7 +1858,10 @@ function semanaCompleta(sem,ym){
   }
   return out;
 }
-function valorEm(cid,p){return p.fora?getEm(p.ym,cid,p.d):getE(cid,p.d);}
+function valorEm(cid,p){
+  if(p.fora&&foraDoPeriodo(p))return ponteEm(cid,p.ym+'-'+String(p.d).padStart(2,'0'));
+  return p.fora?getEm(p.ym,cid,p.d):getE(cid,p.d);
+}
 function trabalhaEm(cid,p){
   const v=valorEm(cid,p);
   if(!ehTurno(v))return false;
@@ -1830,12 +1884,40 @@ function foraDoPeriodo(p){
   const ini=mesInicio();
   return !!(ini && p && p.ym < ini);
 }
+/* ============ PONTE DE ENTRADA ============
+   Sugestao 2 da varredura de 07/12. A escala comeca em janeiro, mas a semana
+   legal de 28/12 a 03/01 atravessa a virada — e a regra das 2 folgas ja vale
+   nela (EC 141, desde 16/12). Esquecer dezembro deixava essa semana sem
+   julgamento: 10 pessoas trabalham 1, 2 e 3 de janeiro e precisam de 2
+   folgas entre 28 e 31/12, e o app nao via. A ponte guarda so' esses dias
+   (mais o domingo antes deles, para a regra quinzenal das mulheres), num
+   lugar proprio: D.ponte[pessoa][dia]. NAO e' a escala de mes nenhum, entao
+   preencher a ponte nao toca janeiro nem dezembro. */
+function diasPonte(){
+  const ini=mesInicio(); if(!ini)return [];
+  const w=dsemDe(ini,1);                 /* 0=seg ... 6=dom */
+  const ant=mesAnterior(ini), n=nDiasDe(ant);
+  const out=[];
+  for(let d=n-w; d<=n; d++) out.push(ant+'-'+String(d).padStart(2,'0'));
+  return out;                            /* jan/2027: 27, 28, 29, 30 e 31/12 */
+}
+function ponteEm(cid,iso){
+  if(afastamentoEm(cid,iso))return 'AF:'+afastamentoEm(cid,iso).tipo;
+  return (D.ponte?.[cid]?.[iso])||'';
+}
+function setPonte(cid,iso,v){
+  D.ponte=D.ponte||{};
+  D.ponte[cid]=D.ponte[cid]||{};
+  if(v)D.ponte[cid][iso]=v; else delete D.ponte[cid][iso];
+  if(!Object.keys(D.ponte[cid]).length)delete D.ponte[cid];
+}
 function semanaParcial(sem,ym){
   return semanaCompleta(sem,ym).some(foraDoPeriodo);
 }
 function folgasSemCompleta(c,sem,ym){
   let n=0;
-  semanaCompleta(sem,ym).forEach(p=>{ if(!foraDoPeriodo(p)&&valorEm(c,p)==='F')n++; });
+  /* dia antes do inicio conta pela ponte; sem ponte, valorEm devolve vazio */
+  semanaCompleta(sem,ym).forEach(p=>{ if(valorEm(c,p)==='F')n++; });
   return n;
 }
 /* o ciclo legal é "folga em domingo ao menos uma vez a cada N semanas";
@@ -2182,8 +2264,13 @@ function mesesAte(ym){
 }
 /* maior sequência de domingos trabalhados que aparece dentro do mês ativo,
    já contando o que vinha dos meses anteriores */
+/* domingo da ponte (27/12): trabalhado abre a contagem com 1 */
+function domPonte(cid){
+  const dp=diasPonte().filter(x=>dsemDe(x.slice(0,7),+x.slice(8))===6);
+  let run=0; dp.forEach(x=>{run=ehTurno(ponteEm(cid,x))?run+1:0;}); return run;
+}
 function domSeg(cid){
-  let run=0,max=0;
+  let run=domPonte(cid),max=0;
   mesesAte(mesAtivo).forEach(ym=>domingosDoMes(ym).forEach(dia=>{
     if(trabalhouEm(cid,dia)){run++;if(ym===mesAtivo&&run>max)max=run;}
     else run=0;
@@ -2208,7 +2295,7 @@ function domingoAFolgar(c){
 }
 /* sequência que a pessoa traz ao entrar no mês ativo */
 function domSegEntrada(cid){
-  let run=0;
+  let run=domPonte(cid);
   mesesAte(mesAtivo).filter(ym=>ym<mesAtivo)
     .forEach(ym=>domingosDoMes(ym).forEach(dia=>{run=trabalhouEm(cid,dia)?run+1:0;}));
   return run;
@@ -2219,8 +2306,12 @@ function domSegEntrada(cid){
    e não reclamava de nada — o mesmo ponto cego que já existia nos domingos. */
 function seqEntrada(cid){
   const ant=mesAnterior(mesAtivo), n=nDiasDe(ant);
-  /* no primeiro mes da escala nao se herda sequencia de lugar nenhum */
-  if(mesInicio()&&ant<mesInicio())return 0;
+  /* no primeiro mes da escala a sequencia vem da ponte, se preenchida */
+  if(mesInicio()&&ant<mesInicio()){
+    let run=0; const dp=diasPonte();
+    for(let k=dp.length-1;k>=0;k--){ if(!ehTurno(ponteEm(cid,dp[k])))break; run++; }
+    return run;
+  }
   let run=0;
   for(let d=n;d>=1;d--){
     if(!ehTurno(getEm(ant,cid,d)))break;
@@ -2250,6 +2341,7 @@ const noRodizio=c=>c.regime!=='fixa';
    1) decide as folgas da semana, nos dias de menor pressão, girando o domingo
    2) distribui os turnos do dia conforme a necessidade, não o turno habitual */
 function gerar(indices){
+  if(barrarProtegido(mesAtivo))return;
   const sems=semanas();
   D.setores.forEach(S=>{
     /* quem tem escala fixa recebe o próprio padrão e sai do rodízio */
@@ -2427,6 +2519,7 @@ function gerarSemana(){
   gerar([i]);
 }
 function limparMes(){
+  if(barrarProtegido(mesAtivo))return;
   if(!confirm('Apagar a escala inteira de '+rotMes()+', inclusive os ajustes manuais?'))return;
   delete D.escalaMes[mesAtivo];delete D.manuais[mesAtivo];salvar();renderTudo();
 }
@@ -3259,6 +3352,7 @@ function excluirModelo(){
   logar(`Modelo excluído: "${m.nome}"`);salvar();renderTudo();
 }
 function acaoProximoMes(){
+  if(barrarProtegido(mesSeguinte(mesAtivo)))return;   /* o destino e' que nao pode mudar */
   const prox=mesSeguinte(mesAtivo), origem=mesAtivo;
   const alvos=escopoAtual(), travar=travarAtual();
   const temAlgo=Object.keys(D.escalaMes[prox]||{}).length;
@@ -3307,6 +3401,7 @@ function acaoProximoMes(){
   alert(`${n} dia(s) levado(s) de ${rotMesDe(origem)} para ${rotMesDe(prox)}.\n\nVocê está vendo ${rotMesDe(prox)} agora. Passe na aba Sugestões para conferir domingos e sequências.`);
 }
 function acaoMes(){
+  if(barrarProtegido(mesAtivo))return;
   const ym=document.getElementById('cp-mes').value;
   const alvos=escopoAtual(), travar=travarAtual();
   if(!confirm(`Trazer a escala de ${rotMesDe(ym)} para ${rotMes()}, em ${alvos.length} pessoa(s)?\n\nO que já estiver preenchido aqui será substituído.`))return;
@@ -4471,15 +4566,18 @@ function simularDia(cid,dia,val,fn){
      para não deixar casca vazia atrás — uma casca não muda nenhum valor, mas
      engorda o que vai para a nuvem e atrapalha comparar duas versões */
   const haviaMes=!!D.escalaMes?.[mesAtivo], haviaPes=!!D.escalaMes?.[mesAtivo]?.[cid];
+  SIMULANDO++;                     /* escreve e desfaz: passa pela trava */
   setE(cid,dia,val,false);
   try{ return fn(); }
   finally{
+    try{
     if(salvo===undefined){
       if(D.escalaMes[mesAtivo]?.[cid]) delete D.escalaMes[mesAtivo][cid][dia];
       if(!haviaPes&&D.escalaMes[mesAtivo]) delete D.escalaMes[mesAtivo][cid];
       if(!haviaMes) delete D.escalaMes[mesAtivo];
     }
     else setE(cid,dia,salvo,false);
+    }finally{SIMULANDO--;}
   }
 }
 /* Último dia de folga antes deste, atravessando a virada do mês. É a frase que
@@ -4950,6 +5048,8 @@ function freioDoClique(cid,dia,val){
 }
 
 function clicarCel(c,d){
+  /* o pincel LIMPAR apagava a trava da celula direto, sem passar pelo setE */
+  if(barrarProtegido(mesAtivo))return;
   const af=afastadoNoDia(c,d);
   if(af)return alert(`${colabDe(c)?.nome} está em ${TIPOS_AF[af.tipo].nome} de ${brData(af.ini)} a ${brData(af.fim)}.\n\nPara mudar, edite o período na aba Equipe.`);
   if(pincel==='CICLO'){
@@ -5241,6 +5341,12 @@ function renderBarraSetores(){
 function renderGrade(){
   const el=document.getElementById('grade'), r=document.getElementById('rot-mes');
   if(r)r.textContent=rotMes();
+  const bp=document.getElementById('bt-protege');
+  if(bp){const pr=mesProtegido(mesAtivo);
+    bp.textContent=pr?'🔒 Protegido':'Proteger mês';
+    bp.className='btn mini '+(pr?'vd':'sec');
+    bp.title=pr?'Este mês não aceita mudanças. Clique para desproteger.':'Trava o mês contra qualquer mudança.';
+    el.classList.toggle('protegido',pr);}
   if(!EQ().length){el.innerHTML='<div class="vazio"><p>Cadastre a equipe primeiro.</p></div>';return;}
   const n=nDias(), sems=semanas(), wi=iSem();
   const ativos=(sems[wi]||[]).filter(Boolean);
@@ -5391,11 +5497,10 @@ function foraDoPadrao(){
 function semanaJulgavel(c,sem,ym){
   const comp=semanaCompleta(sem,ym);
   if(!comp.length)return false;
-  const ini=mesInicio();
-  if(ini&&comp.some(p=>p.ym<ini))return false;
   if(comp.some(p=>!p.fora&&afastadoNoDia(c.id,p.d)))return false;
-  /* dia nao montado: nao da' para dizer que faltou folga nem que sobrou */
-  if(comp.some(p=>!foraDoPeriodo(p)&&naoMontado(valorEm(c.id,p))))return false;
+  /* dia nao montado — inclusive dia antes do inicio sem ponte preenchida:
+     nao da' para dizer que faltou folga nem que sobrou */
+  if(comp.some(p=>naoMontado(valorEm(c.id,p))))return false;
   return true;
 }
 function semanasCurtasDe(c){
@@ -5576,7 +5681,79 @@ function alternarSemCurta(){
   D.cfg.semCurtaAberto=!D.cfg.semCurtaAberto; salvar(); renderSemanasCurtas();
 }
 
+/* Painel da ponte: so' no mes de inicio, so' quem tem escala no setor que
+   esta' na tela. Cada dia e' um botao que gira: vazio -> F -> turnos -> vazio.
+   Quem ainda precisa de folga na ponte vem primeiro. */
+function statusPonte(c){
+  const fmin=D.cfg.folgasMin||2, dp=diasPonte();
+  const ini=mesInicio(), w=dsemDe(ini,1);
+  const semana=dp.slice(1);                        /* tira o domingo de antes */
+  const nIni=7-w;                                  /* dias do mes na 1a semana */
+  let fJan=0,afast=false;
+  for(let d=1;d<=nIni;d++){const v=getEm(ini,c.id,d); if(v==='F')fJan++; if(ehAfast(v))afast=true;}
+  if(semana.some(x=>afastamentoEm(c.id,x)))afast=true;
+  const vals=semana.map(x=>ponteEm(c.id,x));
+  const fP=vals.filter(v=>v==='F').length, vazios=vals.filter(v=>!v).length;
+  /* semana com ferias nao e' julgada (igual a semanaJulgavel): nao falta nada */
+  const falta=afast?0:Math.max(0,fmin-fJan-fP);
+  let txt,cls;
+  if(afast){txt='férias / afastamento na semana';cls='ok';}
+  else if(falta===0&&!vazios){txt='semana fechada ✓';cls='ok';}
+  else if(falta===0){txt=`já tem ${fmin} folgas · marque o resto`;cls='ok';}
+  else if(falta>vazios){txt=`faltam ${falta} folga(s) e só sobram ${vazios} dia(s)`;cls='ruim';}
+  else {txt=`precisa de ${falta} folga(s) entre ${+semana[0].slice(8)} e ${+semana[semana.length-1].slice(8)}`;cls='at';}
+  return {falta,vazios,txt,cls,afast,fJan};
+}
+function girarPonte(cid,iso){
+  const o=['','F',...D.turnos.map(t=>t.id)];
+  setPonte(cid,iso,o[(o.indexOf(ponteEm(cid,iso))+1)%o.length]);
+  salvar();renderTudo();
+}
+/* recolhida por padrao: aberta, a tabela empurrava o pincel e a grade para
+   fora da tela (t_cinco) — o mesmo incomodo da lista de avisos. Fechada e'
+   uma linha com a contagem. */
+function alternarPonte(){D.cfg.ponteAberta=!D.cfg.ponteAberta;salvar();renderPonte();}
+function renderPonte(){
+  const el=document.getElementById('box-ponte');if(!el)return;
+  const dp=diasPonte();
+  if(!dp.length||mesAtivo!==mesInicio()||!EQ().length){el.innerHTML='';return;}
+  const pessoas=[];
+  setoresVis().forEach(st=>timeDe(st.id).forEach(c=>{
+    if(c.cobertura||c.naEscala===false)return;
+    let temTurno=false;for(let d=1;d<=nDias();d++)if(ehTurno(getE(c.id,d))){temTurno=true;break;}
+    if(temTurno)pessoas.push({c,st:statusPonte(c)});
+  }));
+  if(!pessoas.length){el.innerHTML='';return;}
+  pessoas.sort((a,b)=>(b.st.falta-a.st.falta)||a.c.nome.localeCompare(b.c.nome,'pt-BR'));
+  const precisam=pessoas.filter(x=>x.st.falta>0).length;
+  const ab=!!D.cfg.ponteAberta;
+  const sem=dp.slice(1), DCL=['seg','ter','qua','qui','sex','sáb','dom'];
+  const cab=dp.map(x=>{const w=dsemDe(x.slice(0,7),+x.slice(8));
+    return `<th style="padding:2px 4px;font-size:10px;color:${w===6?'var(--vermelho)':'var(--fraco)'}">${DCL[w]}<br><b style="font-size:12px;color:inherit">${+x.slice(8)}</b></th>`;}).join('');
+  const lin=pessoas.map(({c,st})=>`<tr>
+      <td style="padding:2px 8px;white-space:nowrap"><b style="font-size:12px">${esc(nomeCurto(c.nome))}</b>
+        <span style="font-size:10px;color:var(--fraco)"> ${esc(c.cargo)||''}</span></td>
+      ${dp.map(x=>{const v=ponteEm(c.id,x), af=ehAfast(v);
+        return `<td style="padding:1px 2px;text-align:center"><button class="cel" ${af?'disabled':''}
+          style="width:30px;height:24px;font-weight:700;border-radius:5px;${estCel(v)}"
+          title="${esc(nomeCurto(c.nome))} · ${+x.slice(8)}/${x.slice(5,7)} · clique para trocar"
+          onclick="girarPonte('${c.id}','${x}')">${af?'FÉ':(rotCel(v)||'·')}</button></td>`;}).join('')}
+      <td style="padding:2px 8px;font-size:11px;font-weight:700;color:${st.cls==='ruim'?'var(--vermelho)':(st.cls==='at'?'#9a6b00':'var(--verde)')}">${esc(st.txt)}</td>
+    </tr>`).join('');
+  el.innerHTML=`<div class="nota ${precisam?'at':'bo'}" style="margin-bottom:10px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer" onclick="alternarPonte()">
+      <b style="flex:1;min-width:220px">Ponte de dezembro · ${precisam?`${precisam} pessoa(s) precisam de folga entre ${+sem[0].slice(8)} e ${+sem[sem.length-1].slice(8)}/${sem[0].slice(5,7)}`:'semana da virada conferida'}</b>
+      <button class="btn mini ${ab?'sec':'terr'}" onclick="event.stopPropagation();alternarPonte()">${ab?'Recolher':'Abrir'}</button></div>
+    <div style="display:${ab?'block':'none'};margin-top:8px">
+      <p style="font-size:12px;margin:0 0 8px;line-height:1.45">A semana de ${+sem[0].slice(8)}/${sem[0].slice(5,7)} a ${7-dsemDe(mesInicio(),1)}/${mesInicio().slice(5)} atravessa a virada, e a regra das 2 folgas vale nela inteira.
+        Marque aqui o que vale na escala de dezembro <b>que está em uso hoje</b> — clique no dia para trocar (vazio → F → turnos).
+        O domingo ${+dp[0].slice(8)} entra para a regra dos domingos. <b>Isto não mexe em janeiro nem em dezembro.</b></p>
+      <div style="overflow-x:auto"><table style="border-collapse:collapse">
+        <tr><th></th>${cab}<th></th></tr>${lin}</table></div>
+    </div></div>`;
+}
 function renderEscAvisos(){
+  try{renderPonte();}catch(e){console.warn('ponte',e);}
   try{renderSemanasCurtas();}catch(e){}   /* falha aqui nao derruba a grade */
   const el=document.getElementById('esc-avisos');if(!el)return;
   if(!EQ().length){el.innerHTML='';return;}
