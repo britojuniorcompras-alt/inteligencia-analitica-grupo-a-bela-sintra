@@ -1054,6 +1054,12 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
       <div><label>Idem, para mulheres</label><input type="number" id="c-sdf" min="1" step="1" onchange="salvarCfg()"></div>
       <div><label>Setor que recebe a caixinha</label><select id="c-cxs" onchange="salvarCfg()"></select></div>
       <div><label>Primeiro mês da escala</label><select id="c-mini" onchange="salvarCfg()"></select></div>
+      <div style="grid-column:span 2"><label>Repousos</label><select id="c-rep" onchange="trocarRegimeRepouso(this.value)">
+        <option value="semanal">2 folgas em cada semana (padrão da lei)</option>
+        <option value="compensacao">Compensação na média do mês — só com cláusula na convenção</option>
+      </select>
+      <input id="c-repcl" placeholder="Cláusula da convenção (ex.: CCT 2026/2027, cláusula 18ª)" onchange="D.cfg.clausulaRepouso=this.value;salvar();"
+        style="margin-top:5px;display:none"></div>
       <div><label>Regime tributário</label><select id="c-reg" onchange="salvarCfg()">
         <option value="presumido">Lucro Presumido — retenção até 33%</option>
         <option value="real">Lucro Real — retenção até 33%</option>
@@ -1304,6 +1310,7 @@ function migrar(o){
     if(o.cfg.maxConsec===6)o.cfg.maxConsec=5;         /* art. 4º: não mais que 5 dias seguidos */
     if(o.cfg.semDomF===undefined)o.cfg.semDomF=2;    /* art. 386 da CLT */
     if(o.cfg.feriadoComoDomingo===undefined)o.cfg.feriadoComoDomingo=true;
+    if(o.cfg.regimeRepouso!=='compensacao')o.cfg.regimeRepouso='semanal';   /* padrao da lei, §1º */
   }catch(e){}
   /* caixinha: base nova. Quem ja usava o app nao tem nada disso gravado, entao
      entra com o padrao da casa e retencao zero — reter sem a clausula da
@@ -5479,8 +5486,11 @@ function renderGrade(){
       }
       h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b></td>
           <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${fg} folga(s) no mês. A semana com menos folgas é a de ${esc(rotPior)}, com ${piorSem===null?'—':piorSem} — o mínimo é ${fmin} por semana.${semRuim.size?' A semana irregular está marcada na linha, e o dia sugerido para a folga vem tracejado dentro dela.':''}">
-            <b class="${piorSem!==null&&piorSem<fmin&&temTurno?'ruim':(temTurno?'ok':'')}">${fg}</b><br>
-            <span style="font-size:9px;color:var(--fraco)">${(piorSem===null||!temTurno)?'':'mín '+piorSem+'/sem'}</span></td>
+            ${regimeComp()
+              ? (()=>{const mc=mesCurto(c), mn=minRepousosMes(mesAtivo);
+                  return `<b class="${mc?'ruim':(temTurno?'ok':'')}">${fg}</b><br><span style="font-size:9px;color:var(--fraco)">${temTurno?'mín '+mn+' no mês':''}</span>`;})()
+              : `<b class="${piorSem!==null&&piorSem<fmin&&temTurno?'ruim':(temTurno?'ok':'')}">${fg}</b><br>
+            <span style="font-size:9px;color:var(--fraco)">${(piorSem===null||!temTurno)?'':'mín '+piorSem+'/sem'}</span>`}</td>
           <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${sq} dia(s) seguidos sem folga, no máximo ${mx}.${vemSeq?` A contagem não começa no dia 1 — ele emenda ${vemSeq} dia(s) já trabalhado(s) no fim de ${esc(rotMesDe(mesAnterior(mesAtivo)))}.`:''}">
             <b class="${sq>mx?'ruim':'ok'}">${sq}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${mx}</span>
             ${vemSeq?`<br><span style="font-size:8px;color:var(--fraco)">vem ${esc(rotMesDe(mesAnterior(mesAtivo)).split(' ')[0].slice(0,3).toLowerCase())} +${vemSeq}</span>`:''}</td>
@@ -5519,6 +5529,8 @@ function foraDoPadrao(){
       && semanaJulgavel(c,s)
       && folgasSemCompleta(c.id,s)<fmin).length;
     if(semRuins)m.push({q:'semana(s) com menos de '+fmin+' folgas',tem:semRuins,lim:0});
+    if(regimeComp()){const mc=mesCurto(c);
+      if(mc)m.push({q:`folgas no mês — o mínimo é ${mc.min} (Portaria 2.041, art. 4º §4º)`,tem:mc.tem,lim:0});}
     if(m.length)out.push({c,m});
   });
   return out;
@@ -5545,7 +5557,35 @@ function foraDoPadrao(){
      dezembro em branco — um descanso que ninguém teve, e que ainda fazia a
      semana passar no teste. Não dá para aprovar nem reprovar o que não foi
      montado: essa semana fica de fora. */
+/* ============ REGIME DE REPOUSO ============
+   Sugestao 4 da varredura de 07/12. A Portaria MTE 2.041/2026, art. 4º:
+   · §1º — padrao: os 2 repousos em CADA semana (segunda a domingo).
+   · §3º — excepcionalmente, convencao ou acordo coletivo pode criar regime
+     de compensacao: media de 2 repousos por semana no mes-calendario, com
+     pelo menos 1 repouso depois de no maximo 6 dias seguidos.
+   · §4º — a media esta' cumprida quando os repousos do mes sao pelo menos
+     2 x dias do mes / 7, arredondado para cima: 28 dias -> 8; 29, 30 e
+     31 -> 9.
+   Sem a clausula, vale o §1º. Por isso o padrao e' "semanal", e a troca
+   pede confirmacao. No regime de compensacao a semana deixa de ser medida:
+   semanaJulgavel responde nao para tudo, e quem passa a julgar e' o mes. */
+const regimeComp=()=>D.cfg.regimeRepouso==='compensacao';
+const minRepousosMes=ym=>Math.ceil(2*nDiasDe(ym)/7);
+function mesCurto(c,ym){
+  ym=ym||mesAtivo; const n=nDiasDe(ym);
+  let f=0;
+  for(let d=1;d<=n;d++){
+    const iso=ym+'-'+String(d).padStart(2,'0');
+    if(afastamentoEm(c.id,iso))return null;          /* mes com afastamento: a media nao se aplica inteira */
+    const v=getEm(ym,c.id,d);
+    if(naoMontado(v))return null;                      /* mes incompleto: nao da' para julgar */
+    if(v==='F')f++;
+  }
+  const min=minRepousosMes(ym);
+  return f<min?{tem:f,min}:null;
+}
 function semanaJulgavel(c,sem,ym){
+  if(regimeComp())return false;          /* compensacao: quem julga e' o mes (mesCurto) */
   const comp=semanaCompleta(sem,ym);
   if(!comp.length)return false;
   if(comp.some(p=>!p.fora&&afastadoNoDia(c.id,p.d)))return false;
@@ -5746,8 +5786,17 @@ function statusPonte(c){
   const vals=semana.map(x=>ponteEm(c.id,x));
   const fP=vals.filter(v=>v==='F').length, vazios=vals.filter(v=>!v).length;
   /* semana com ferias nao e' julgada (igual a semanaJulgavel): nao falta nada */
-  const falta=afast?0:Math.max(0,fmin-fJan-fP);
+  let falta=afast?0:Math.max(0,fmin-fJan-fP);
   let txt,cls;
+  if(regimeComp()&&!afast){
+    let fim=0; for(let k=dp.length-1;k>=0&&ehTurno(ponteEm(c.id,dp[k]));k--)fim++;
+    let ini0=0; for(let d=1;d<=nDiasDe(ini)&&ehTurno(getEm(ini,c.id,d));d++)ini0++;
+    const seq=fim+ini0, mx=D.cfg.maxConsec||5;
+    falta=seq>mx?1:0;
+    txt=seq>mx?`${seq} dias seguidos na virada (máx ${mx})`:(vazios?'compensação: marque para conferir os dias seguidos':'virada conferida ✓');
+    cls=seq>mx?'ruim':'ok';
+    return {falta,vazios,txt,cls,afast,fJan};
+  }
   if(afast){txt='férias / afastamento na semana';cls='ok';}
   else if(falta===0&&!vazios){txt='semana fechada ✓';cls='ok';}
   else if(falta===0){txt=`já tem ${fmin} folgas · marque o resto`;cls='ok';}
@@ -5793,7 +5842,7 @@ function renderPonte(){
     </tr>`).join('');
   el.innerHTML=`<div class="nota ${precisam?'at':'bo'}" style="margin-bottom:10px">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer" onclick="alternarPonte()">
-      <b style="flex:1;min-width:220px">Ponte de dezembro · ${precisam?`${precisam} pessoa(s) precisam de folga entre ${+sem[0].slice(8)} e ${+sem[sem.length-1].slice(8)}/${sem[0].slice(5,7)}`:'semana da virada conferida'}</b>
+      <b style="flex:1;min-width:220px">Ponte de dezembro · ${precisam?(regimeComp()?`${precisam} pessoa(s) passam do limite de dias seguidos na virada`:`${precisam} pessoa(s) precisam de folga entre ${+sem[0].slice(8)} e ${+sem[sem.length-1].slice(8)}/${sem[0].slice(5,7)}`):'semana da virada conferida'}</b>
       <button class="btn mini ${ab?'sec':'terr'}" onclick="event.stopPropagation();alternarPonte()">${ab?'Recolher':'Abrir'}</button></div>
     <div style="display:${ab?'block':'none'};margin-top:8px">
       <p style="font-size:12px;margin:0 0 8px;line-height:1.45">A semana de ${+sem[0].slice(8)}/${sem[0].slice(5,7)} a ${7-dsemDe(mesInicio(),1)}/${mesInicio().slice(5)} atravessa a virada, e a regra das 2 folgas vale nela inteira.
@@ -7256,6 +7305,18 @@ function baixarFechamento(){
 }
 
 /* ============ AJUSTES ============ */
+function trocarRegimeRepouso(v){
+  const sel=document.getElementById('c-rep');
+  if(v==='compensacao'&&D.cfg.regimeRepouso!=='compensacao'){
+    if(!confirm('Compensação de repousos só vale se a convenção coletiva (ou um acordo coletivo) da categoria tiver cláusula EXPRESSA permitindo — Portaria MTE 2.041/2026, art. 4º §3º.\n\n'
+      +'Sem a cláusula, a regra é 2 folgas em CADA semana (§1º), e trocar aqui esconderia semanas irregulares.\n\n'
+      +'Com a compensação, o app passa a exigir:\n• no mês: pelo menos '+minRepousosMes(mesAtivo)+' folgas em '+rotMes()+' (2 × dias ÷ 7, para cima)\n• nunca mais que '+(D.cfg.maxConsec||5)+' dias seguidos\n\n'
+      +'A convenção da casa tem essa cláusula?')){if(sel)sel.value=D.cfg.regimeRepouso||'semanal';return;}
+  }
+  D.cfg.regimeRepouso=v==='compensacao'?'compensacao':'semanal';
+  logar(`Regime de repouso: ${D.cfg.regimeRepouso==='compensacao'?'compensação na média do mês (convenção)':'2 folgas em cada semana'}`);
+  salvar();renderTudo();
+}
 function salvarCfg(){
   D.cfg.jornada=+document.getElementById('c-jor').value||42;
   D.cfg.folgasMin=+document.getElementById('c-fol').value||2;
@@ -7434,6 +7495,9 @@ function renderAjustes(){
   document.getElementById('c-jor').value=D.cfg.jornada;
   document.getElementById('c-fol').value=D.cfg.folgasMin;
   document.getElementById('c-con').value=D.cfg.maxConsec;
+  {const r=document.getElementById('c-rep'), cl=document.getElementById('c-repcl');
+   if(r)r.value=D.cfg.regimeRepouso==='compensacao'?'compensacao':'semanal';
+   if(cl){cl.style.display=D.cfg.regimeRepouso==='compensacao'?'block':'none';cl.value=D.cfg.clausulaRepouso||'';}}
   document.getElementById('c-cus').value=D.cfg.custoHora;
   document.getElementById('c-fer').value=D.cfg.maxFerias||1;
   document.getElementById('c-sd').value=D.cfg.semDom||4;
