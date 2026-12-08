@@ -1067,13 +1067,18 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
       </select></div>
     </div>
     <p style="margin-top:10px;font-size:12px;color:var(--fraco)">
-      <b>Máx. dias seguidos:</b> a Portaria MTE 2.041/2026 (art. 4º) veda trabalhar mais de <b>5 dias seguidos</b>.
-      Com dois repousos por semana, 6 dias em sequência deixou de caber.<br>
-      <b>Folga no domingo a cada N semanas:</b> restaurantes e bares têm autorização permanente para abrir aos domingos
-      (Anexo IV da Portaria MTP 671/2021), e desde 23/11/2026 a regra é <b>4 semanas</b> (art. 4º, §5º da Portaria MTE
-      2.041/2026, que revogou a regra anterior de 7 semanas) — o comércio em geral é 3.
-      Para mulheres vale o art. 386 da CLT, folga dominical <b>quinzenal</b>, mantida pela nova Portaria.
-      Se o acordo coletivo de bares e restaurantes de São Paulo exigir intervalo menor, ajuste aqui: o acordo prevalece.</p>
+      <b>Máx. dias seguidos:</b> o limite legal confirmado é de <b>6 dias</b> (o repouso não pode passar do 7º dia; a
+      Portaria MTE 2.041/2026, art. 4º §3º, repete isso para o regime de compensação). O 5 deste campo é mais rígido que a lei —
+      é escolha da casa, não obrigação.<br>
+      <b>Folga no domingo a cada N semanas:</b> a Portaria MTE 2.041/2026 manda 1 domingo a cada <b>3 semanas no comércio em
+      geral</b> e a cada <b>4 nas demais atividades</b>. Para mulheres vale o art. 386 da CLT, domingo <b>quinzenal</b>, sem exceção.</p>
+    <div class="nota at" style="margin-top:8px;font-size:12px;line-height:1.5">
+      <b>Atenção — enquadramento do domingo a confirmar com o jurídico.</b> Desde a Portaria MTE 1.316/2026 (julho), restaurantes e
+      bares aparecem no item <b>"II – Comércio"</b> do Anexo IV da Portaria 671/2021, e para esse item a autorização permanente
+      passou a valer só para <b>feriados</b>: o domingo do comércio segue a Lei 10.101/2000, que é a regra das <b>3 semanas</b>.
+      O app usa o que estiver no campo acima. Antes de mudar, veja o efeito na escala já montada:
+      <button class="btn mini sec" style="margin-left:6px" onclick="mostrarImpactoDomingo(3)">Ver quem ficaria fora com 3 semanas</button>
+      <div id="imp-dom" style="margin-top:6px"></div></div>
   </div>
   <div class="card"><h3>Cores do app <span class="tag">tema</span></h3>
     <p style="font-size:12px;color:var(--fraco);margin-bottom:11px">As mesmas paletas do botão "Cores" lá em cima. Cada uma traz um conjunto de cores que combinam entre si, inclusive as dos turnos no calendário.</p>
@@ -2690,7 +2695,7 @@ function analisar(){
       S.push({nivel:'c',titulo:`${c.nome} trabalha ${ds} domingos seguidos`,
         detalhe:(c.sexo==='F'
           ?`Mulheres têm direito a folga dominical a cada ${cicloDom(c)} semanas (art. 386 da CLT, conforme a jurisprudência do TST). Isso permite no máximo ${lim} domingo(s) seguido(s) de trabalho.`
-          :`Restaurantes e bares têm autorização permanente para funcionar aos domingos (Anexo IV da Portaria MTP 671/2021), e desde 23/11/2026 o repouso deve coincidir com o domingo ao menos uma vez a cada ${cicloDom(c)} semanas (art. 4º, §5º da Portaria MTE 2.041/2026, que revogou a regra de 7 semanas) — no máximo ${lim} domingos seguidos. O acordo coletivo pode exigir intervalo menor.`)
+          :`O repouso deve coincidir com o domingo ao menos uma vez a cada ${cicloDom(c)} semanas (valor de Ajustes) — no máximo ${lim} domingos seguidos. A Portaria MTE 2.041/2026 dá 3 semanas ao comércio em geral e 4 às demais atividades; desde a Portaria 1.316/2026 restaurantes estão no item "II – Comércio" do Anexo IV, então confirme o enquadramento com o jurídico. A convenção pode exigir intervalo menor.`)
           +origem
           +(vem>lim?` A sequência já tinha passado do limite antes de ${rotMes().toLowerCase()} começar: o ajuste que resolve de verdade é no mês anterior.`:'')
           +(alvo?` Folgando o dia ${alvo} a sequência volta ao limite a partir dali; se ainda sobrar sequência longa mais adiante no mês, o aviso reaparece apontando o próximo domingo.`:''),
@@ -4155,6 +4160,35 @@ function baixarExcel(){
   setTimeout(()=>URL.revokeObjectURL(url),4000);
 }
 
+/* ============ CONFERENCIA ANTES DE IMPRIMIR ============
+   Sugestao 6 da varredura de 07/12. A folha que vai para o patrao nao pode
+   sair com problema que o app ja conhece. Antes de imprimir, olho so' o
+   recorte que vai para o papel (o "De quem"): gente fora do limite, dia sem
+   marcacao, ponte de dezembro pendente e ferias com inicio proibido. Achou,
+   pergunta. Ele decide — o app nao trava a impressao. */
+function noRecorte(c){
+  if(!FILTRO)return true;
+  return FILTRO.tipo==='setor'?c.setorId===FILTRO.id:c.id===FILTRO.id;
+}
+function conferenciaImpressao(){
+  const itens=[];
+  const curto=n=>nomeCurto(n||'');
+  const lista=a=>a.slice(0,5).join(', ')+(a.length>5?` e mais ${a.length-5}`:'');
+  const fora=foraDoPadrao().filter(x=>noRecorte(x.c));
+  if(fora.length)itens.push(`• ${fora.length} pessoa(s) fora do limite (dias seguidos, domingos ou folgas): ${lista(fora.map(x=>curto(x.c.nome)))}`);
+  const bur=EQ().filter(c=>noRecorte(c)&&!c.cobertura&&c.naEscala!==false).filter(c=>{
+    let t=false,v=false;for(let d=1;d<=nDias();d++){const x=getE(c.id,d);if(ehTurno(x))t=true;else if(!afastadoNoDia(c.id,d)&&naoMontado(x))v=true;}
+    return t&&v;});
+  if(bur.length)itens.push(`• ${bur.length} pessoa(s) com dia sem marcação: ${lista(bur.map(c=>curto(c.nome)))}`);
+  if(mesAtivo===mesInicio()&&diasPonte().length){
+    const pp=EQ().filter(c=>noRecorte(c)&&!c.cobertura&&c.naEscala!==false&&
+      Array.from({length:nDias()},(_,i)=>getE(c.id,i+1)).some(ehTurno)&&statusPonte(c).falta>0);
+    if(pp.length)itens.push(`• ponte de dezembro: ${pp.length} pessoa(s) ainda precisam de folga na virada`);
+  }
+  const fer=feriasForaDaRegra().filter(x=>x.c&&noRecorte(x.c)&&x.a.ini.slice(0,7)<=mesAtivo&&x.a.fim.slice(0,7)>=mesAtivo);
+  if(fer.length)itens.push(`• ${fer.length} férias com início proibido: ${lista(fer.map(x=>curto(x.c.nome)))}`);
+  return itens;
+}
 function imprimirAgora(){
   const modo=document.getElementById('imp-modo').value;
   /* a lista de "De quem" so' e' montada quando ele abre o painel; se por
@@ -4181,6 +4215,9 @@ function imprimirAgora(){
   }
   FILTRO = (quem==='todos'||quem.indexOf(':')<0)
     ? null : {tipo:quem.split(':')[0], id:quem.split(':')[1]};
+  {const itens=conferenciaImpressao();
+   if(itens.length&&!confirm(`Antes de imprimir ${rotMes()}, o app achou:\n\n${itens.join('\n')}\n\nImprimir assim mesmo?`)){
+     FILTRO=null; renderTudo(); return;}}
   paginaPara(papel);
   document.body.className='';
   if(modo==='r7'){
@@ -7311,7 +7348,38 @@ function baixarFechamento(){
   a.download=`fechamento-${mesAtivo}.csv`;a.click();URL.revokeObjectURL(a.href);
 }
 
-/* ============ AJUSTES ============ */
+/* ============ ENQUADRAMENTO DO DOMINGO ============
+   Sugestao 5 da varredura de 07/12. A Portaria 1.316/2026 pos restaurantes
+   no item "II - Comercio" do Anexo IV, e o domingo do comercio segue a Lei
+   10.101 (3 semanas). O app usava 4 ("demais atividades"). Trocar sozinho
+   deixaria 21 casos fora em jan/fev — os meses que ele fechou. Entao o app
+   mostra o efeito com nomes, e toda troca do campo passa por uma confirmacao
+   que diz quantos casos novos aparecem. A decisao e' dele e do juridico. */
+function impactoDomingo(sd,sdf){
+  const g=[D.cfg.semDom,D.cfg.semDomF,mesAtivo];
+  D.cfg.semDom=sd; if(sdf)D.cfg.semDomF=sdf;
+  const out=[];
+  try{
+    mesesComEscala().filter(ym=>!mesInicio()||ym>=mesInicio()).forEach(ym=>{
+      mesAtivo=ym;
+      EQ().filter(c=>!c.cobertura&&noRodizio(c)).forEach(c=>{
+        const ds=domSeg(c.id), ld=limDom(c);
+        if(ds>ld)out.push({ym,c,ds,ld});});
+    });
+  }finally{[D.cfg.semDom,D.cfg.semDomF,mesAtivo]=g;}
+  return out;
+}
+function mostrarImpactoDomingo(sd){
+  const el=document.getElementById('imp-dom');if(!el)return;
+  const ag=impactoDomingo(D.cfg.semDom||4), nv=impactoDomingo(sd);
+  const novos=nv.filter(x=>!ag.some(y=>y.ym===x.ym&&y.c.id===x.c.id));
+  if(!novos.length){el.innerHTML=`<b style="color:var(--verde)">Com ${sd} semanas, nenhum caso novo na escala montada.</b>`;return;}
+  const porMes={}; novos.forEach(x=>{(porMes[x.ym]=porMes[x.ym]||[]).push(x);});
+  el.innerHTML=`<b style="color:var(--vermelho)">Com ${sd} semanas: ${novos.length} caso(s) novo(s) de domingos seguidos acima do limite.</b>`
+    +Object.entries(porMes).map(([ym,l])=>`<div style="margin-top:3px"><b>${esc(rotMesDe(ym))}:</b> `
+      +l.map(x=>`${esc(nomeCurto(x.c.nome))} (${x.ds} seguidos, limite ${x.ld})`).join('; ')+`</div>`).join('')
+    +`<div style="margin-top:4px;color:var(--fraco)">Nada foi mudado. Se o jurídico confirmar 3 semanas, troque o campo acima; para corrigir meses protegidos, destrave o mês primeiro.</div>`;
+}
 function trocarRegimeRepouso(v){
   const sel=document.getElementById('c-rep');
   if(v==='compensacao'&&D.cfg.regimeRepouso!=='compensacao'){
@@ -7330,8 +7398,19 @@ function salvarCfg(){
   D.cfg.maxConsec=+document.getElementById('c-con').value||5;
   D.cfg.custoHora=+document.getElementById('c-cus').value||0;
   D.cfg.maxFerias=+document.getElementById('c-fer').value||1;
-  D.cfg.semDom=Math.max(1,+document.getElementById('c-sd').value||4);
-  D.cfg.semDomF=Math.max(1,+document.getElementById('c-sdf').value||2);
+  {const sd=Math.max(1,+document.getElementById('c-sd').value||4), sdf=Math.max(1,+document.getElementById('c-sdf').value||2);
+   if(sd!==(D.cfg.semDom||4)||sdf!==(D.cfg.semDomF||2)){
+     const ag=impactoDomingo(D.cfg.semDom||4,D.cfg.semDomF||2), nv=impactoDomingo(sd,sdf);
+     const novos=nv.filter(x=>!ag.some(y=>y.ym===x.ym&&y.c.id===x.c.id));
+     if(sdf>2&&!confirm('Mulheres: o art. 386 da CLT garante domingo QUINZENAL (a cada 2 semanas). O TST já anulou cláusula de convenção que aumentava esse prazo.\n\nGravar '+sdf+' semanas mesmo assim?')){
+       document.getElementById('c-sdf').value=D.cfg.semDomF||2; return;}
+     if(novos.length&&!confirm(`Trocar a folga de domingo para a cada ${sd} semana(s)${sdf!==(D.cfg.semDomF||2)?' (mulheres: '+sdf+')':''} deixa ${novos.length} caso(s) novo(s) fora do limite na escala já montada:\n\n`
+         +novos.slice(0,8).map(x=>`• ${rotMesDe(x.ym)}: ${x.c.nome} — ${x.ds} domingos seguidos`).join('\n')
+         +(novos.length>8?`\n• e mais ${novos.length-8}`:'')+'\n\nA escala não muda; os avisos passam a acusar esses casos. Trocar?')){
+       document.getElementById('c-sd').value=D.cfg.semDom||4; document.getElementById('c-sdf').value=D.cfg.semDomF||2; return;}
+     logar(`Folga de domingo: a cada ${sd} semana(s) (mulheres: ${sdf})`);
+   }
+   D.cfg.semDom=sd; D.cfg.semDomF=sdf;}
   const cxs=document.getElementById('c-cxs'); if(cxs)D.cfg.setorCaixinha=cxs.value;
   const mi=document.getElementById('c-mini'); if(mi)D.cfg.mesInicio=mi.value;
   const reg=document.getElementById('c-reg');
