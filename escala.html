@@ -5886,9 +5886,16 @@ function renderEscAvisos(){
       +buracos.slice(0,8).map(x=>`${esc(nomeCurto(x.c.nome))} (dia${x.ds.length>1?'s':''} ${x.ds.slice(0,5).join(', ')}${x.ds.length>5?'…':''})`).join('; ')
       +(buracos.length>8?` e mais ${buracos.length-8}`:'')+`.</div>`
     : '';
-  const avisoSem=semEscala.length
-    ? `<div class="nota" style="margin-top:6px;border-left:4px solid var(--amarelo,#c9a227)"><b>${semEscala.length} pessoa(s) sem escala montada em ${esc(rotMes())}</b> — o mês inteiro está em folga, então não há o que conferir: `
-      +esc([...new Set(semEscala.map(c=>setorDe(c.setorId).nome))].join(', '))+`.</div>`
+  /* 07/12, ele: "ainda nao montei essas escalas, estamos na mais complexa
+     que e' o salao". Setor sem escala e' etapa do trabalho, nao erro: o
+     aviso vira uma linha cinza, so' com os setores que estao na tela (olhando
+     o salao, nao aparece), e diz a verdade — os dias estao "sem escala", nao
+     "em folga". */
+  const visiveis=new Set(setoresVis().map(st=>st.id));
+  const semVis=semEscala.filter(c=>visiveis.has(c.setorId));
+  const setSem=[...new Set(semVis.map(c=>String(setorDe(c.setorId).nome||'').trim()))];
+  const avisoSem=semVis.length
+    ? `<div style="margin-top:6px;font-size:12px;color:var(--fraco)">Ainda sem escala em ${esc(rotMes())}: ${esc(setSem.join(', '))} (${semVis.length} pessoa${semVis.length>1?'s':''}) — ficam fora da conferência até serem montados.</div>`
     : '';
   if(!fora.length){
     el.innerHTML=`<div class="nota bo"><b>Ninguém fora do limite.</b> Dias seguidos, domingos e folga semanal conferidos em ${conferidos} pessoa(s).`
