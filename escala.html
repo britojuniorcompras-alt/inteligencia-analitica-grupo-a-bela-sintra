@@ -1232,7 +1232,7 @@ const PADRAO={
           quando a chave esta' ausente, e um padrao vazio faria ela nunca rodar.
           Vazio passa a significar "ele escolheu usar todo o historico". */
        semDom:4, semDomF:2, tetoExperiencia:90, janelaPrazos:90,
-       gradeTam:'compacto', gradeCor:'suave', gradeOrdem:'cadastro', pincelPos:'grade'},
+       gradeTam:'compacto', gradeCor:'suave', gradeOrdem:'cadastro', pincelPos:'bolha'},
   setores:[
     {id:'s1',nome:'Salão',cor:'#1b4965',funcoes:['Maître','Chefe de fila','Garçom','Commis','Hostess']},
     {id:'s2',nome:'Cozinha',cor:'#c1663f',funcoes:['Chef','Sous-chef','Cozinheiro','Chapeiro','Saladeiro','Auxiliar de cozinha']},
@@ -5159,13 +5159,12 @@ function clicarCel(c,d){
   }
   salvar();renderTudo();
 }
-const POS_PINCEL={
-  grade:   'Na grade',
-  lado:    'Ao lado',
-  rodape:  'No rodapé',
-  bolha:   'Bolha flutuante'
-};
-function setPincelPos(v){D.cfg.pincelPos=POS_PINCEL[v]?v:'grade';salvar();renderTudo();}
+/* 09/12/2026: o pincel ficou só como bolha flutuante (pedido do gerente — as
+   outras posições davam problema de clique). O código das outras posições
+   continua aqui, mas nada mais as escolhe. */
+const POS_PINCEL={ bolha:'Bolha flutuante' };
+const posPincel=()=>'bolha';
+function setPincelPos(){D.cfg.pincelPos='bolha';salvar();renderTudo();}
 /* ===== bolha arrastável com paleta em leque =====
    Ideia do usuário, tirada dos apps de pintura do iPad: uma bolinha que mora
    onde ele quiser e abre os pincéis em volta. Mantenho a posição guardada, e
@@ -5249,7 +5248,7 @@ function armarArrasto(bolha){
   bolha.addEventListener('pointerup',soltar);
   bolha.addEventListener('pointercancel',soltar);
 }
-addEventListener('resize',()=>{if((D.cfg.pincelPos||'grade')==='bolha')aplicarPosBolha();});
+addEventListener('resize',()=>{if(posPincel()==='bolha')aplicarPosBolha();});
 /* código curto de cada pincel, para caber no botão redondo */
 function curtoPincel(v){
   if(v==='CICLO')return '↻';
@@ -5283,7 +5282,7 @@ function rotPincel(){
 }
 function renderPincel(){
   const el=document.getElementById('pincel');if(!el)return;
-  const pos=D.cfg.pincelPos||'grade';
+  const pos=posPincel();
   /* na bolha o botão é redondo: vai o código curto, e o nome inteiro na dica */
   /* no leque os botões ficam por cima da grade, então precisam de cor cheia e
      letra branca: o tom claro da barra sumiria no meio das células */
@@ -5348,7 +5347,7 @@ function medirFixos(){
      altura da janela; nos outros ele flutua e também não rouba */
   r.setProperty('--alt-fixos',(hn+46)+'px');
   const g=document.getElementById('grade');
-  if(g&&pin&&(D.cfg.pincelPos||'grade')==='grade')
+  if(g&&pin&&posPincel()==='grade')
     g.style.setProperty('--alt-pin',Math.round(pin.getBoundingClientRect().height)+'px');
 }
 addEventListener('resize',()=>{clearTimeout(medirFixos._t);medirFixos._t=setTimeout(medirFixos,120);});
@@ -5372,10 +5371,6 @@ function renderVisual(){
     +'</select>'
     +`<span style="font-size:11px;color:var(--fraco)">${esc(ORDENS[D.cfg.gradeOrdem||'cadastro'].dica)}</span>`
     +'<span style="width:14px"></span>'
-    +`<b>Pincel</b><select onchange="setPincelPos(this.value)" style="width:auto;min-width:118px;padding:5px 8px;font-size:12px">`
-      +Object.entries(POS_PINCEL).map(([k,v])=>
-        `<option value="${k}"${(D.cfg.pincelPos||'grade')===k?' selected':''}>${esc(v)}</option>`).join('')
-    +'</select>'
     +'<span id="visual-aviso" style="font-size:11px;color:var(--fraco);margin-left:4px;flex-basis:100%"></span>';
   /* se a escolha fizer a grade estourar, digo na hora, sem esperar ele
      descobrir pela barra de rolagem */
@@ -5542,7 +5537,7 @@ function renderGrade(){
   });
   el.className=(D.cfg.gradeTam==='grande'?'g-g':D.cfg.gradeTam==='medio'?'g-m':'')
               +(coresFortes()?' cor-forte':'')
-              +((D.cfg.pincelPos||'grade')==='grade'?' com-pincel':'');
+              +(posPincel()==='grade'?' com-pincel':'');
   /* a faixa do setor gruda logo abaixo do cabeçalho; a altura dele muda com o
      tamanho escolhido, então meço depois de desenhar em vez de chutar */
   setTimeout(()=>{const th=el.querySelector('thead th');
