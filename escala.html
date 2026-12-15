@@ -141,6 +141,8 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
 tr.pst-linha td{font-size:9px;color:var(--fraco);text-align:center;padding:2px 1px;border-top:1px dashed var(--borda);white-space:nowrap}
 tr.pst-linha td.furo{background:#fde8e4;color:#a2321c;font-weight:700}
 .cal .d.cp{flex-direction:column;line-height:1}
+.hor-cart{margin-top:5px;font-size:9px;line-height:1.35;color:var(--tinta,#1b2a33);border-top:1px dashed var(--borda);padding-top:4px}
+@media print{.hor-cart{font-size:7px;margin-top:3px;padding-top:2px}}
 .cal .d small{font-size:6.5px;font-weight:800;opacity:.9;margin-top:1px}
 .cel button{width:31px;height:29px;border:1px solid transparent;border-radius:7px;
   background:var(--azul-suave);color:var(--azul);cursor:pointer;padding:0;
@@ -1322,6 +1324,7 @@ function migrar(o){
 
   /* cada migração isolada: uma falha não leva o resto junto */
   try{o.cfg=Object.assign({},PADRAO.cfg,o.cfg||{});}catch(e){}
+  try{(o.setores||[]).forEach(s=>{if(s.horarioIndividual===undefined&&/^sal[aã]o/i.test((s.nome||'').trim()))s.horarioIndividual=true;});}catch(e){}
   try{o.postoMes=o.postoMes||{};o.postoMan=o.postoMan||{};o.cobreMes=o.cobreMes||{};o.cobreMan=o.cobreMan||{};}catch(e){}
   try{o.faltas=o.faltas||{};o.manuais=o.manuais||{};o.escalaMes=o.escalaMes||{};o.demanda=o.demanda||{};
     if(!o.ponte||typeof o.ponte!=='object')o.ponte={};
@@ -1863,8 +1866,8 @@ function marcarFalta(c,d,on){
   salvar();renderTudo();
 }
 const trabalha=(c,d)=>ehTurno(getE(c,d))&&!faltou(c,d);
-function horasMes(c){let t=0;for(let d=1;d<=nDias();d++)if(trabalha(c,d))t+=turnoDe(getE(c,d))?.horas||0;return h1(t);}
-function horasSem(c,s){let t=0;s.forEach(d=>{if(d&&trabalha(c,d))t+=turnoDe(getE(c,d))?.horas||0;});return h1(t);}
+function horasMes(c){let t=0;for(let d=1;d<=nDias();d++)if(trabalha(c,d))t+=horasNoDia(c,getE(c,d),dsem(d));return h1(t);}
+function horasSem(c,s){let t=0;s.forEach(d=>{if(d&&trabalha(c,d))t+=horasNoDia(c,getE(c,d),dsem(d));});return h1(t);}
 function folgasSem(c,s){let n=0;s.forEach(d=>{if(d&&getE(c,d)==='F')n++;});return n;}
 
 /* ---------- a semana inteira, atravessando a virada do mês ----------
@@ -1901,7 +1904,7 @@ function trabalhaEm(cid,p){
 }
 function horasSemCompleta(c,sem,ym){
   let t=0;
-  semanaCompleta(sem,ym).forEach(p=>{ if(trabalhaEm(c,p))t+=turnoDe(valorEm(c,p))?.horas||0; });
+  semanaCompleta(sem,ym).forEach(p=>{ if(trabalhaEm(c,p))t+=horasNoDia(c,valorEm(c,p),dsemDe(p.ym,p.d)); });
   return h1(t);
 }
 /* Um dia anterior ao primeiro mes da escala nao e' folga: e' dia que ninguem
@@ -2266,7 +2269,7 @@ function falhasInterjornada(cid){
   const out=[], n=nDias();
   for(let d=1;d<n;d++){
     if(!trabalha(cid,d)||!trabalha(cid,d+1))continue;
-    const t1=turnoDe(getE(cid,d)), t2=turnoDe(getE(cid,d+1));
+    const t1=turnoEf(cid,d), t2=turnoEf(cid,d+1);
     if(!t1||!t2)continue;
     const desc=(iniMin(d+1,t2)-fimMin(d,t1))/60;
     if(desc<11-0.01)out.push({d:d+1,horas:h1(desc),t1,t2});
@@ -2274,14 +2277,15 @@ function falhasInterjornada(cid){
   return out;
 }
 function respeita11h(cid,d,t){
+  t=(t&&turnoEf(cid,d,t.id))||t;
   const vA=d>1?getE(cid,d-1):null;
   if(vA&&vA!=='F'&&vA!=='FER'&&!ehAfast(vA)){
-    const tA=turnoDe(vA);
+    const tA=turnoEf(cid,d-1,vA);
     if(tA&&(iniMin(d,t)-fimMin(d-1,tA))/60<11-0.01)return false;
   }
   const vD=d<nDias()?getE(cid,d+1):null;
   if(vD&&vD!=='F'&&vD!=='FER'&&!ehAfast(vD)){
-    const tD=turnoDe(vD);
+    const tD=turnoEf(cid,d+1,vD);
     if(tD&&(iniMin(d+1,tD)-fimMin(d,t))/60<11-0.01)return false;
   }
   return true;
@@ -3116,6 +3120,121 @@ function blocoFolgAjustes(s){
   return `<label style="display:flex;gap:7px;align-items:center;margin-top:8px;font-size:13px;text-transform:none;letter-spacing:0;color:inherit">
     <input type="checkbox" ${s.usaFolguista?'checked':''} onchange="alternarUsaFolg('${s.id}')"> Usar folguista neste setor</label>`;
 }
+/* ===================== HORÁRIO INDIVIDUAL =====================
+   Pedido de 15/12/2026: no Salão (e nos setores que ele marcar) o pessoal é
+   intermediário e cada um tem o seu horário — entrada, saída para o descanso,
+   volta e saída — que pode mudar conforme o dia da semana. Clicando no nome
+   na escala, ele preenche. Nos dias em que a pessoa trabalha, as horas saem
+   desse horário (mesma conta do turno partido de Ajustes), a semana é
+   comparada com a jornada (+ acima, − abaixo) e o horário vai para o cartão.
+     setor.horarioIndividual = true
+     colab.horario = {0:{inicio,saida,volta,fim}, …, 6:{…}}   (0 = segunda) */
+const horarioLigado=c=>!!c&&!!setorDe(c.setorId).horarioIndividual;
+function horarioPessoa(c,w){
+  if(!horarioLigado(c))return null;
+  const h=c.horario&&c.horario[w];
+  return h&&h.inicio&&h.fim?h:null;
+}
+const temHorario=c=>horarioLigado(c)&&[0,1,2,3,4,5,6].some(w=>horarioPessoa(c,w));
+/* horas de um dia trabalhado: o horário da pessoa, se houver; senão o turno */
+function horasNoDia(cid,v,w){
+  const c=colabDe(cid), hp=horarioPessoa(c,w);
+  if(hp&&ehTurno(v))return calcHoras(hp);
+  return turnoDe(v)?.horas||0;
+}
+/* turno "como a pessoa cumpre" no dia: início e fim vêm do horário dela */
+function turnoEf(cid,d,v){
+  const t=turnoDe(v!==undefined?v:getE(cid,d)); if(!t)return t;
+  const hp=horarioPessoa(colabDe(cid),dsem(d)); return hp?Object.assign({},t,{inicio:hp.inicio,fim:hp.fim}):t;
+}
+const txtHorario=h=>h?(h.saida&&h.volta?`${h.inicio}–${h.saida} / ${h.volta}–${h.fim}`:`${h.inicio}–${h.fim}`):'';
+/* resumo para o cartão: dias seguidos iguais viram faixa ("Seg–Sex") */
+function resumoHorario(c){
+  const out=[]; let ini=null, atual=null;
+  for(let w=0;w<=7;w++){
+    const t=w<7?txtHorario(horarioPessoa(c,w)):null;
+    if(t!==atual){ if(atual)out.push((ini===w-1?DC[ini]:DC[ini]+'–'+DC[w-1])+' '+atual); ini=w; atual=t; }
+  }
+  return out;
+}
+/* a semana mais fora da jornada, para a coluna de horas */
+function saldoSemanas(c){
+  const jor=c.jornada||D.cfg.jornada; let pior=null;
+  semanas().forEach(sm=>{
+    if(sm.filter(Boolean).length<7)return;
+    if(!semanaJulgavel(c,sm))return;
+    const dif=horasSemCompleta(c.id,sm)-jor;
+    if(pior===null||Math.abs(dif)>Math.abs(pior))pior=dif;
+  });
+  return pior===null?null:h1(pior);
+}
+function abrirHorario(cid){
+  fecharHorario();
+  const c=colabDe(cid); if(!c)return;
+  const h=c.horario||{};
+  const d=document.createElement('div'); d.id='hor-janela';
+  d.style.cssText='position:fixed;inset:0;background:rgba(20,32,40,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto';
+  d.onclick=e=>{if(e.target===d)fecharHorario();};
+  const lin=w=>{const x=h[w]||{};return `<tr data-w="${w}"><td style="padding:4px 8px;font-weight:700">${DIAS[w]}</td>
+    ${['inicio','saida','volta','fim'].map(k=>`<td style="padding:3px 4px"><input type="time" data-k="${k}" value="${esc(x[k]||'')}" oninput="horPrevia()" style="width:112px;padding:5px 6px"></td>`).join('')}
+    <td class="hor-h" style="padding:4px 8px;text-align:right;font-weight:700;white-space:nowrap"></td></tr>`;};
+  d.innerHTML=`<div style="background:var(--branco,#fff);max-width:760px;width:100%;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.3);padding:20px 22px">
+    <h2 style="margin:0 0 2px">Horário de ${esc(c.nome)}</h2>
+    <p style="font-size:13px;color:var(--fraco);margin:0 0 12px">${esc(setorDe(c.setorId).nome)} · jornada de ${c.jornada||D.cfg.jornada}h por semana. Vale nos dias em que a escala põe a pessoa para trabalhar; dia em branco usa o horário do turno.</p>
+    <div class="rolar"><table id="hor-tab" style="border-collapse:collapse;font-size:13px">
+      <tr style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco)"><th></th><th style="text-align:left;padding:2px 4px">Entrada</th><th style="text-align:left;padding:2px 4px">Saída descanso</th><th style="text-align:left;padding:2px 4px">Volta descanso</th><th style="text-align:left;padding:2px 4px">Saída</th><th style="text-align:right;padding:2px 8px">Horas</th></tr>
+      ${[0,1,2,3,4,5,6].map(lin).join('')}</table></div>
+    <div id="hor-res" style="margin:10px 0 4px;font-size:13px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-top:12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn sec mini" onclick="horCopiarSeg()">Copiar segunda para todos</button>
+        <button class="btn sec mini" onclick="horLimpar()">Limpar tudo</button></div>
+      <div style="display:flex;gap:8px"><button class="btn sec" onclick="fecharHorario()">Cancelar</button>
+        <button class="btn" onclick="salvarHorario('${c.id}')">Salvar</button></div></div></div>`;
+  document.body.appendChild(d); horPrevia();
+}
+function fecharHorario(){document.getElementById('hor-janela')?.remove();}
+function horLer(){
+  const o={}; document.querySelectorAll('#hor-tab tr[data-w]').forEach(tr=>{
+    const x={}; tr.querySelectorAll('input').forEach(i=>{if(i.value)x[i.dataset.k]=i.value;});
+    if(x.inicio||x.fim||x.saida||x.volta)o[tr.dataset.w]=x;}); return o;
+}
+function horPrevia(){
+  const o=horLer(), hs=[];
+  document.querySelectorAll('#hor-tab tr[data-w]').forEach(tr=>{
+    const x=o[tr.dataset.w], cel=tr.querySelector('.hor-h');
+    if(!x){cel.textContent='—';cel.style.color='var(--fraco)';return;}
+    const ok=x.inicio&&x.fim&&(!x.saida===!x.volta);
+    if(!ok){cel.textContent='incompleto';cel.style.color='var(--terracota)';return;}
+    const hh=calcHoras(x); hs.push(hh); cel.textContent=h1(hh)+'h'; cel.style.color='';
+  });
+  const r=document.getElementById('hor-res'); if(!r)return;
+  if(!hs.length){r.innerHTML='<span style="color:var(--fraco)">Nenhum dia preenchido.</span>';return;}
+  const media=hs.reduce((a,b)=>a+b,0)/hs.length, dias=7-(D.cfg.folgasMin||2), sem=media*dias;
+  const c=colabDe((document.querySelector('#hor-janela .btn[onclick^="salvarHorario"]')?.getAttribute('onclick')||'').split("'")[1]);
+  const j=c?.jornada||D.cfg.jornada, dif=h1(sem-j);
+  r.innerHTML=`Média de <b>${h1(media)}h</b> por dia trabalhado → numa semana de ${dias} dias, cerca de <b>${h1(sem)}h</b>
+    <span style="margin-left:6px;font-weight:700;color:${dif>0.05?'#a2321c':dif<-0.05?'#b06a00':'var(--verde)'}">${dif>0.05?'+'+dif+'h acima da jornada':dif<-0.05?dif+'h abaixo da jornada':'na jornada'}</span>
+    <div style="font-size:11px;color:var(--fraco);margin-top:3px">A conta exata sai na escala, semana a semana, pelos dias em que a pessoa realmente trabalha.</div>`;
+}
+function horCopiarSeg(){
+  const tr0=document.querySelector('#hor-tab tr[data-w="0"]'); if(!tr0)return;
+  const v={}; tr0.querySelectorAll('input').forEach(i=>v[i.dataset.k]=i.value);
+  document.querySelectorAll('#hor-tab tr[data-w]').forEach(tr=>tr.querySelectorAll('input').forEach(i=>i.value=v[i.dataset.k]||''));
+  horPrevia();
+}
+function horLimpar(){document.querySelectorAll('#hor-tab input').forEach(i=>i.value='');horPrevia();}
+function salvarHorario(cid){
+  const c=colabDe(cid), o=horLer();
+  for(const [w,x] of Object.entries(o)){
+    if(!x.inicio||!x.fim)return alert(`${DIAS[w]}: preencha pelo menos a entrada e a saída.`);
+    if(!x.saida!==!x.volta)return alert(`${DIAS[w]}: o descanso precisa de saída e volta (ou deixe os dois em branco).`);
+    if(calcHoras(x)<=0)return alert(`${DIAS[w]}: o horário não fecha horas — confira.`);
+  }
+  c.horario=o; logar(`${c.nome}: horário individual ${Object.keys(o).length?'atualizado':'apagado'}`);
+  fecharHorario(); salvar(); renderTudo();
+}
+function alternarHorarioSetor(sid){const s=setorDe(sid);s.horarioIndividual=!s.horarioIndividual;salvar();renderTudo();}
 function gerarMes(){
   if(!EQ().length)return alert('Cadastre a equipe primeiro.');
   const n=Object.keys(D.manuais[mesAtivo]||{}).length;
@@ -6092,14 +6211,15 @@ function renderGrade(){
       const foraCob=c.contaCob===false;
       h+=`<tr data-cid="${c.id}"${foraCob?' class="fora-cob"':''}><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:4px 8px"
         title="${esc(c.nome)} · ${esc(c.cargo)||'—'}${foraCob?' · FORA DA COBERTURA: aparece na grade para cobrir folga, mas não conta como gente do turno'+(c.alocadoEm?' (alocado em '+esc(c.alocadoEm)+')':''):''}">
-        <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${esc(c.nome)}</b>
+        <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px${horarioLigado(c)?';cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px':''}"${horarioLigado(c)?` onclick="abrirHorario('${c.id}')" title="Clique para ver ou mudar o horário semanal de ${esc(c.nome)}"`:''}>${horarioLigado(c)?(temHorario(c)?'⏱ ':'<span style="color:var(--terracota)">⏱</span> '):''}${esc(c.nome)}</b>
         <span style="font-size:10px;color:var(--fraco);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${esc(c.cargo)||'—'}${c.regime==='fixa'?' · fixa':''}${foraCob?' <span class="tag-cob">fora da cobertura</span>':''}</span></td>`;
       for(let d=1;d<=n;d++){
         const v=getE(c.id,d), fal=faltou(c.id,d), af=ehAfast(v)?TIPOS_AF[v.slice(3)]:null;
         const cls=fal?'falta':(af?'fer':(v==='F'?'f':(v==='FER'?'fer':'')));
         const fer=feriadoNoDia(d);
         const nm=fal?'FALTA':(af?af.nome:(v==='F'?'Folga':(v==='FER'?'Férias':(!v?'Sem escala — dia ainda não montado':turnoDe(v)?.nome+' '+turnoDe(v)?.inicio+'–'+turnoDe(v)?.fim))))
-          +(fer?' · feriado: '+fer.nome:'');
+          +(fer?' · feriado: '+fer.nome:'')
+          +((ehTurno(v)&&horarioPessoa(c,dsem(d)))?' · horário individual: '+txtHorario(horarioPessoa(c,dsem(d)))+' ('+h1(calcHoras(horarioPessoa(c,dsem(d))))+'h)':'');
         h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}${(()=>{const r=semRuim.get(d); return r? ' sem-ruim'+(r.ini?' sem-ini':'')+(r.fim?' sem-fim':'') : '';})()}${mvPara.has(d)?' mv-para':''}"
           ${mvPara.has(d)?`title="${mvPara.get(d).de!=null?`Dia sugerido para a folga, que sai do dia ${mvPara.get(d).de}`:'Dia sugerido para uma folga a mais'} — fecha a semana ${esc(mvPara.get(d).semana)}."`
             :semRuim.has(d)?`title="Semana abaixo do mínimo de ${fmin} folgas."`:''}>
@@ -6107,7 +6227,8 @@ function renderGrade(){
             title="${esc(c.nome)} · dia ${d} (${DIAS[dsem(d)]}) · ${esc(nm)}${esc(nomePostos(c.id,d))}${esc(nomeCobre(c.id,d))}${ehMan(c.id,d)?' · ajuste manual':''}"
             onclick="clicarCel('${c.id}',${d})">${fal?'!':rotCel(v)}${fal?'':badgePosto(c.id,d)+badgeFolg(c.id,d)}</button></td>`;
       }
-      h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b></td>
+      const sdo=temHorario(c)?saldoSemanas(c):null;
+      h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b>${sdo===null?'':`<br><span style="font-size:9px;font-weight:700;color:${sdo>0.05?'#a2321c':sdo<-0.05?'#b06a00':'var(--verde)'}" title="A semana mais fora da jornada de ${c.jornada||D.cfg.jornada}h, pelo horário individual. + passou da jornada; − ficou abaixo.">${sdo>0.05?'+'+sdo+'h/sem':sdo<-0.05?sdo+'h/sem':'jornada ok'}</span>`}</td>
           <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${fg} folga(s) no mês. A semana com menos folgas é a de ${esc(rotPior)}, com ${piorSem===null?'—':piorSem} — o mínimo é ${fmin} por semana.${semRuim.size?' A semana irregular está marcada na linha, e o dia sugerido para a folga vem tracejado dentro dela.':''}">
             ${regimeComp()
               ? (()=>{const mc=mesCurto(c), mn=minRepousosMes(mesAtivo);
@@ -6621,7 +6742,7 @@ function renderCartoes(){
       }
       return `<div class="pes"><h4>${esc(c.nome)}</h4>
       <div class="fn">${esc(c.cargo)||'—'} · ${nv===n?'<b>sem escala neste mês</b>':`<b>${nt}</b> trabalha · <b>${nf}</b> folga${na?' · '+na+' afast.':''}${nv?' · <b>'+nv+'</b> sem escala':''}`}</div>
-      <div class="cal">${cab}${cel}</div></div>`;
+      <div class="cal">${cab}${cel}</div>${temHorario(c)?`<div class="hor-cart">${resumoHorario(c).map(x=>`<div>${esc(x)}</div>`).join('')}</div>`:''}</div>`;
     }).join('')}</div></div>`;}).join('');
 }
 function copiarWhats(){
@@ -8239,7 +8360,8 @@ function renderAjustes(){
         ${(s.funcoes||[]).map((f,j)=>`<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600;background:var(--azul-suave);color:var(--azul)">${esc(f)}
           <button onclick="delFun('${s.id}',${j})" style="border:none;background:none;cursor:pointer;color:var(--fraco);font-weight:700;padding:0">×</button></span>`).join('')
         ||'<span style="font-size:12px;color:var(--fraco)">nenhuma</span>'}
-        <button class="btn sec mini" onclick="addFun('${s.id}')">+ Função</button></div>${blocoPostosAjustes(s)}${blocoFolgAjustes(s)}</div>`).join('');
+        <button class="btn sec mini" onclick="addFun('${s.id}')">+ Função</button></div>${blocoPostosAjustes(s)}${blocoFolgAjustes(s)}${s.folguistas?'':`<label style="display:flex;gap:7px;align-items:center;margin-top:6px;font-size:13px;text-transform:none;letter-spacing:0;color:inherit">
+        <input type="checkbox" ${s.horarioIndividual?'checked':''} onchange="alternarHorarioSetor('${s.id}')"> Horário individual por pessoa <span style="font-size:11px;color:var(--fraco)">(clique no nome na escala para preencher)</span></label>`}</div>`).join('');
 }
 
 /* ============ cópias automáticas ============ */
