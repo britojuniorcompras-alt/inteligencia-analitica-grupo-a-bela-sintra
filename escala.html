@@ -5704,6 +5704,16 @@ function clicarCel(c,d){
   if(af)return alert(`${colabDe(c)?.nome} está em ${TIPOS_AF[af.tipo].nome} de ${brData(af.ini)} a ${brData(af.fim)}.\n\nPara mudar, edite o período na aba Equipe.`);
   if(/^P[OD]:/.test(pincel))return pincelPosto(c,d);
   if(/^FS:/.test(pincel))return pincelCobre(c,d);
+  if(pincel==='VAZIO'){
+    /* 15/12: célula em branco, como planilha virgem — "dia não montado", que
+       não é folga nem trabalho. Fica solta (sem trava de manual): o gerador
+       pode preencher depois, como faria com qualquer dia em branco. */
+    setE(c,d,'',false);
+    if(D.manuais[mesAtivo])delete D.manuais[mesAtivo][c+'-'+d];
+    if(typeof setPostoEm==='function'&&getPostoEm(mesAtivo,c,d))setPostoEm(mesAtivo,c,d,'',false);
+    if(typeof setCobreEm==='function'&&getCobreEm(mesAtivo,c,d))setCobreEm(mesAtivo,c,d,'',false);
+    salvar();renderTudo();return;
+  }
   if(pincel==='CICLO'){
     const o=['F',...D.turnos.map(t=>t.id),'FER'];
     setE(c,d,o[(o.indexOf(getE(c,d))+1)%o.length],true);
@@ -5811,6 +5821,7 @@ function armarArrasto(bolha){
 addEventListener('resize',()=>{if(posPincel()==='bolha')aplicarPosBolha();});
 /* código curto de cada pincel, para caber no botão redondo */
 function curtoPincel(v){
+  if(v==='VAZIO')return '○';
   if(/^FS:/.test(v)){const s=D.setores.find(x=>x.id===v.slice(3));return s?siglaSetor(s):'?';}
   if(/^P[OD]:/.test(v)){const p=postoQualquer(v.slice(3));return (v[1]==='D'?'›':'')+(p?p.sigla:'?');}
   if(v==='CICLO')return '↻';
@@ -5828,6 +5839,7 @@ const ICONE_PINCEL=`<svg viewBox="0 0 24 24" aria-hidden="true">
 </svg>`;
 /* cor do selo, para ele mostrar o estado e não só a letra */
 function corPincel(){
+  if(pincel==='VAZIO')return {bg:'#fff',tx:'#6b7a82'};
   if(/^FS:/.test(pincel)){const s=D.setores.find(x=>x.id===pincel.slice(3));return {bg:s?.cor||'#888',tx:'#fff'};}
   if(/^P[OD]:/.test(pincel)){const p=postoQualquer(pincel.slice(3));return pincel[1]==='D'?{bg:'#fff',tx:p?.cor||'var(--azul)'}:{bg:p?.cor||'#888',tx:'#fff'};}
   if(pincel==='F')return {bg:'#e8edf1',tx:'#4a5b68'};
@@ -5838,6 +5850,7 @@ function corPincel(){
 }
 /* rótulo curto do estado escolhido, para caber na bolinha */
 function rotPincel(){
+  if(pincel==='VAZIO')return '○';
   if(/^FS:/.test(pincel))return curtoPincel(pincel);
   if(/^P[OD]:/.test(pincel))return curtoPincel(pincel);
   if(pincel==='CICLO')return '↻';
@@ -5864,6 +5877,7 @@ function renderPincel(){
     +b('F','F · Folga','background:var(--folga);color:var(--folga-tx)','background:#e8edf1;color:#4a5b68')
     +b('FER','FÉ · Férias','background:var(--ferias);color:var(--ferias-tx)','background:#d9a13b;color:#fff')
     +b('LIMPAR','Soltar do manual')
+    +b('VAZIO','○ · Vazio (deixar em branco)','background:#fff;color:#8a969c;border:1px dashed #b7c2c8','background:#fff;color:#6b7a82;outline:2px dashed #b7c2c8;outline-offset:-5px')
     +(()=>{const vis=gruposVisiveis(); if(!vis.length)return '';
       const vistos=new Set(), ps=[];
       vis.forEach(st=>postosDe(st.id).forEach(p=>{if(!vistos.has(p.id)){vistos.add(p.id);ps.push(p);}}));
