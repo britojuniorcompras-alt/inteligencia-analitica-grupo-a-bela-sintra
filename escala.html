@@ -3003,6 +3003,29 @@ function alocarFolguistas(dias){
     }
   });
 }
+/* Encaixa SÓ os folguistas no mês, sem regerar ninguém. Pedido de 15/12:
+   janeiro já estava montado à mão e "Gerar mês" refaria todo mundo. Aqui
+   mudam apenas as linhas dos folguistas (o que não foi feito à mão) e os
+   postos dos grupos que não foram escolhidos à mão. Turnos de quem é do
+   setor não são tocados. */
+function encaixarFolguistasMes(){
+  if(barrarProtegido(mesAtivo))return;
+  const fs=D.setores.find(x=>x.folguistas);
+  const folgs=fs?EQ().filter(c=>c.setorId===fs.id):[];
+  if(!folgs.length){
+    if(confirm('Ainda não há nenhum folguista cadastrado.\n\nCriar uma vaga de folguista agora?'))novaVagaFolg(true); else return;
+  }
+  if(!setoresComFolg().length)return alert('Nenhum setor está marcado com "Usar folguista" (Ajustes › Setores).');
+  const antes=furosComFolg();
+  if(!confirm(`Encaixar os folguistas em ${rotMes()}?\n\nSó as linhas dos folguistas mudam (e os postos dos grupos). A escala das outras pessoas fica exatamente como está.`))return;
+  const dias=Array.from({length:nDias()},(_,i)=>i+1);
+  alocarFolguistas(dias);
+  D.setores.filter(s=>ehGrupo(s.id)&&s.usaFolguista).forEach(s=>distribuirPostos(s.id,dias));
+  const depois=furosComFolg();
+  logar(`Folguistas encaixados em ${rotMes()}: furos ${antes} → ${depois}`);
+  salvar();renderTudo();
+  alert(`Folguistas encaixados em ${rotMes()}.\n\nTurnos descobertos nos setores com folguista: ${antes} → ${depois}.${depois?'\n\nAinda sobram furos: dá para acrescentar outro folguista e encaixar de novo.':''}`);
+}
 /* furos que sobram nos setores que usam folguista (para saber se falta folguista) */
 function furosComFolg(){
   let n=0; setoresComFolg().forEach(s=>{for(let d=1;d<=nDias();d++)turnosDoSetor(s.id).forEach(t=>{
@@ -3023,7 +3046,13 @@ function linhaFolgSetor(st,n,ativos,hojeD){
   let h=`<tr class="pst-linha"><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:3px 8px"><b>Folguista</b> <span style="font-size:10px;color:var(--fraco)">cobrindo</span></td>`;
   for(let d=1;d<=n;d++){const q=folguistasNoSetorDia(st.id,d);
     h+=`<td class="pst-d${dsem(d)===6?' dom':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}" title="${q.length?esc(q.map(c=>c.nome+' ('+turnoDe(getE(c.id,d))?.nome+')').join(', ')):'nenhum folguista neste dia'}">${esc(q.map(apelidoFolg).join('/'))}</td>`;}
-  return h+`<td colspan="4"></td></tr>`;
+  h+=`<td colspan="4"></td></tr>`;
+  const fs=D.setores.find(x=>x.folguistas), qtd=fs?(D.colaboradores||[]).filter(c=>c.setorId===fs.id).length:0;
+  h+=`<tr class="pst-linha so-tela"><td colspan="${n+5}" style="padding:5px 8px;font-size:11px;text-align:left">
+    <button class="btn mini" onclick="encaixarFolguistasMes()">Encaixar folguistas</button>
+    <button class="btn mini sec" onclick="novaVagaFolg()">+ Folguista</button>
+    <span style="margin-left:8px;color:var(--fraco)">${qtd?`${qtd} folguista(s) cadastrado(s). "Encaixar" escala só os folguistas — ninguém mais muda.`:'<b style="color:var(--terracota)">Nenhum folguista cadastrado ainda</b> — clique em "+ Folguista".'}</span></td></tr>`;
+  return h;
 }
 function linhaFolgResumo(st,n){
   if(!st.folguistas)return '';
@@ -3047,13 +3076,15 @@ function criarSetorFolg(){
   salvar();renderTudo();
   alert('Setor "Folguistas" pronto.\n\n• Marque "Usar folguista" nos setores que vão receber folguista.\n• Cadastre os folguistas na aba Equipe (setor Folguistas) ou use "+ Vaga de folguista" para simular quantos faltam.\n• Depois gere o mês: o app encaixa os folguistas nos furos.');
 }
-function novaVagaFolg(){
-  const s=D.setores.find(x=>x.folguistas); if(!s)return criarSetorFolg();
+function novaVagaFolg(quieto){
+  let s=D.setores.find(x=>x.folguistas);
+  if(!s){s={id:uid(),nome:'Folguistas',cor:'#6b5b95',funcoes:['Folguista'],folguistas:true};D.setores.push(s);}
   const n=D.colaboradores.filter(c=>c.setorId===s.id&&/a contratar/i.test(c.nome)).length+1;
   D.colaboradores.push({id:uid(),nome:`FOLGUISTA ${n} (a contratar)`,setorId:s.id,cargo:'Folguista',turnoId:D.turnos[0].id,
     jornada:D.cfg.jornada,sexo:'',turnosOk:D.turnos.map(t=>t.id),folgaFixa:[],regime:'rodizio',contaCob:true,
     fixa:{0:'F',1:'F',2:'F',3:'F',4:'F',5:'F',6:'F'}});
   salvar();renderTudo();
+  if(!quieto)setTimeout(()=>alert(`Folguista ${n} criado (vaga a contratar).\n\nPara escalar: clique em "Encaixar folguistas" no pé do setor — só os folguistas mudam. Para trocar o nome por uma pessoa de verdade, edite na aba Equipe.`),0);
 }
 function alternarUsaFolg(sid){
   const s=setorDe(sid); s.usaFolguista=!s.usaFolguista;
