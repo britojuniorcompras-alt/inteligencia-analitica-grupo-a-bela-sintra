@@ -2622,17 +2622,26 @@ function setPostoEm(ym,cid,d,v,man){
 }
 const postoMan=(ym,cid,d)=>!!D.postoMan?.[ym]?.[cid+'-'+d];
 /* o posto só vale em dia de trabalho: numa folga, o que estiver guardado é ignorado */
+/* o grupo em que a pessoa está no dia: o dela, ou o que o folguista cobre */
+function grupoDoDia(c,d){
+  if(!c)return '';
+  if(ehGrupo(c.setorId))return c.setorId;
+  if(typeof ehFolguista==='function'&&ehFolguista(c)){const s=cobreNoDia(c.id,d);if(s&&ehGrupo(s))return s;}
+  return '';
+}
 function postosNoDia(cid,d){
-  const c=colabDe(cid); if(!c||!ehGrupo(c.setorId))return [];
+  const c=colabDe(cid), g=grupoDoDia(c,d); if(!g)return [];
   if(!ehTurno(getE(cid,d))||faltou(cid,d))return [];
   const v=getPostoEm(mesAtivo,cid,d); if(!v)return [];
-  return v.split('>').filter(pid=>postoPorId(c.setorId,pid));
+  return v.split('>').filter(pid=>postoPorId(g,pid));
 }
+/* quem está no grupo no dia d: os do grupo e os folguistas que vieram cobrir */
+const timeGrupoDia=(sid,d)=>EQ().filter(c=>c.setorId===sid||(typeof ehFolguista==='function'&&ehFolguista(c)&&cobreNoDia(c.id,d)===sid));
 const postoAberto=(p,d)=>!p.dias||p.dias[dsem(d)]!==false;
 /* quem cobre cada posto no dia (dia dividido conta nos dois) */
 function coberturaPostos(sid,d){
   const out={}; postosDe(sid).forEach(p=>out[p.id]=[]);
-  EQ().filter(c=>c.setorId===sid).forEach(c=>postosNoDia(c.id,d).forEach(pid=>out[pid]&&out[pid].push(c)));
+  timeGrupoDia(sid,d).forEach(c=>postosNoDia(c.id,d).forEach(pid=>out[pid]&&out[pid].push(c)));
   return out;
 }
 function postosDescobertos(sid){
@@ -2647,13 +2656,14 @@ function postosDescobertos(sid){
    3) sobrou gente → reforça o posto que essa pessoa menos fez. */
 function distribuirPostos(sid,dias){
   if(!ehGrupo(sid)||barrarProtegido(mesAtivo))return;
-  const ps=postosDe(sid), time=EQ().filter(c=>c.setorId===sid);
+  const ps=postosDe(sid);
   const conta={}, divs={};
-  time.forEach(c=>{conta[c.id]={};ps.forEach(p=>conta[c.id][p.id]=0);divs[c.id]=0;});
+  const zera=c=>{if(conta[c.id])return;conta[c.id]={};ps.forEach(p=>conta[c.id][p.id]=0);divs[c.id]=0;};
   const ini=t=>{const x=turnoDe(t)?.inicio||'99:99';return x;};
   for(let d=1;d<=nDias();d++){
-    const trab=time.filter(c=>ehTurno(getE(c.id,d))&&!faltou(c.id,d))
+    const trab=timeGrupoDia(sid,d).filter(c=>ehTurno(getE(c.id,d))&&!faltou(c.id,d))
       .sort((a,b)=>ini(getE(a.id,d)).localeCompare(ini(getE(b.id,d))));
+    trab.forEach(zera);
     const mexe=dias.includes(d);
     const lugar={};
     trab.forEach(c=>{
@@ -2706,8 +2716,8 @@ function badgePosto(cid,d){
   const p0=postoPorId(c.setorId,l[0]);
   return `<i class="pst${l.length>1?' div':''}" style="background:${p0?.cor||'#888'}">${esc(siglaPostos(c.setorId,l))}</i>`;
 }
-function nomePostos(cid,d){const c=colabDe(cid),l=postosNoDia(cid,d);
-  return l.length?' · posto: '+l.map(pid=>postoPorId(c.setorId,pid)?.nome).join(' › '):'';}
+function nomePostos(cid,d){const c=colabDe(cid),g=grupoDoDia(c,d),l=postosNoDia(cid,d);
+  return l.length?' · posto: '+l.map(pid=>postoPorId(g,pid)?.nome).join(' › '):'';}
 /* linhas no pé do grupo: quem está em cada posto, dia a dia */
 function linhasPostos(st,n,ativos,hojeD){
   if(!ehGrupo(st.id))return '';
@@ -2717,7 +2727,7 @@ function linhasPostos(st,n,ativos,hojeD){
       <span class="ponto" style="background:${p.cor}"></span> <b>${esc(p.nome)}</b> <span style="font-size:10px;color:var(--fraco)">posto</span></td>`;
     for(let d=1;d<=n;d++){
       const quem=coberturaPostos(st.id,d)[p.id]||[], ab=postoAberto(p,d);
-      const txt=quem.map(c=>c.nome.split(' ')[0].slice(0,6)).join('/');
+      const txt=quem.map(c=>typeof apelidoFolg==='function'?apelidoFolg(c):c.nome.split(' ')[0].slice(0,6)).join('/');
       h+=`<td class="pst-d${dsem(d)===6?' dom':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${ab&&!quem.length?' furo':''}"
         title="${esc(p.nome)} · dia ${d}: ${ab?(quem.length?esc(quem.map(c=>c.nome).join(', ')):'NINGUÉM NO POSTO'):'posto fechado neste dia'}">${ab?(esc(txt)||'—'):''}</td>`;
     }
@@ -2731,20 +2741,26 @@ function linhasPostos(st,n,ativos,hojeD){
   return h;
 }
 /* pincéis de posto: aparecem na bolha quando algum grupo está na tela */
-function gruposVisiveis(){return setoresVis().filter(s=>ehGrupo(s.id)&&timeDe(s.id).length);}
+function gruposVisiveis(){
+  const vis=setoresVis();
+  const g=vis.filter(s=>ehGrupo(s.id)&&timeDe(s.id).length);
+  if(vis.some(s=>s.folguistas))D.setores.filter(s=>ehGrupo(s.id)&&s.usaFolguista&&!g.includes(s)).forEach(s=>g.push(s));
+  return g;
+}
 function pincelPosto(c,d){
   const cc=colabDe(c); if(!cc)return;
   const [tipo,pid]=pincel.split(':');
-  if(!ehGrupo(cc.setorId)||!postoPorId(cc.setorId,pid))
-    return alert(`${cc.nome} não é de um grupo com o posto "${pid}". Os pincéis de posto valem só para ${gruposVisiveis().map(s=>s.nome).join(', ')||'grupos'}.`);
+  const gid=grupoDoDia(cc,d);
+  if(!gid||!postoPorId(gid,pid))
+    return alert(`${cc.nome} não está num grupo com esse posto no dia ${d}.${ehFolguista(cc)?' Para o folguista receber posto, primeiro ponha ele cobrindo o grupo nesse dia (pincel do setor).':''}`);
   if(!ehTurno(getE(c,d)))return alert(`${cc.nome} não trabalha no dia ${d}. Escolha primeiro o horário (turno), depois o posto.`);
-  if(!podePosto(cc,pid)&&!confirm(`${cc.nome} não está marcado para o posto ${postoPorId(cc.setorId,pid).nome}. Colocar mesmo assim?`))return;
+  if(!podePosto(cc,pid)&&!confirm(`${cc.nome} não está marcado para o posto ${postoPorId(gid,pid).nome}. Colocar mesmo assim?`))return;
   const atual=postosNoDia(c,d);
   let v;
   if(tipo==='PO')v=pid;
   else{ /* PD: termina o dia neste posto */
     const prim=atual[0]&&atual[0]!==pid?atual[0]:null;
-    if(!prim)return alert(`Para dividir o dia, ${cc.nome} precisa já ter um posto de início diferente de ${postoPorId(cc.setorId,pid).nome}.`);
+    if(!prim)return alert(`Para dividir o dia, ${cc.nome} precisa já ter um posto de início diferente de ${postoPorId(gid,pid).nome}.`);
     v=prim+'>'+pid;
   }
   if(setPostoEm(mesAtivo,c,d,v,true)){salvar();renderTudo();}
@@ -2995,7 +3011,10 @@ function furosComFolg(){
 function badgeFolg(cid,d){
   const c=colabDe(cid); if(!ehFolguista(c)||!ehTurno(getE(cid,d)))return '';
   const sid=cobreNoDia(cid,d); if(!sid)return '<i class="pst sem" title="sem setor">?</i>';
-  const s=setorDe(sid); return `<i class="pst" style="background:${s.cor}">${esc(siglaSetor(s))}</i>`;
+  const s=setorDe(sid);
+  if(ehGrupo(sid)){const l=postosNoDia(cid,d); if(l.length){const p0=postoPorId(sid,l[0]);
+    return `<i class="pst${l.length>1?' div':''}" style="background:${p0?.cor||s.cor}" title="cobrindo ${esc(s.nome)}">${esc(siglaPostos(sid,l))}</i>`;}}
+  return `<i class="pst" style="background:${s.cor}">${esc(siglaSetor(s))}</i>`;
 }
 const nomeCobre=(cid,d)=>{const sid=cobreNoDia(cid,d);return sid?' · cobrindo '+setorDe(sid).nome.trim():'';};
 /* linha no pé de cada setor que usa folguista */
@@ -3036,7 +3055,14 @@ function novaVagaFolg(){
     fixa:{0:'F',1:'F',2:'F',3:'F',4:'F',5:'F',6:'F'}});
   salvar();renderTudo();
 }
-function alternarUsaFolg(sid){const s=setorDe(sid);s.usaFolguista=!s.usaFolguista;salvar();renderTudo();}
+function alternarUsaFolg(sid){
+  const s=setorDe(sid); s.usaFolguista=!s.usaFolguista;
+  if(s.usaFolguista&&!D.setores.some(x=>x.folguistas)){
+    D.setores.push({id:uid(),nome:'Folguistas',cor:'#6b5b95',funcoes:['Folguista'],folguistas:true});
+    setTimeout(()=>alert(`${s.nome.trim()} vai usar folguista.\n\nCriei o setor "Folguistas" no fim da lista. Cadastre os folguistas nele (aba Equipe) ou use "+ Vaga de folguista (a contratar)" no cartão dele, aqui em Ajustes. Depois gere o mês.`),0);
+  }
+  salvar();renderTudo();
+}
 function editCobreOk(cid,sid){
   const c=colabDe(cid); if(!c)return;
   const todos=setoresComFolg().map(s=>s.id);
@@ -3056,7 +3082,6 @@ function blocoFolgAjustes(s){
       ${time.map(c=>`<tr><td style="padding:2px 8px">${esc(c.nome)}</td>${ss.map(x=>`<td style="text-align:center"><input type="checkbox" ${cobrePode(c,x.id)?'checked':''} onchange="editCobreOk('${c.id}','${x.id}')"></td>`).join('')}</tr>`).join('')||`<tr><td style="padding:2px 8px;color:var(--fraco)">nenhum folguista ainda</td></tr>`}</table>`
       :'<div style="font-size:12px;color:var(--terracota)">Nenhum setor marcado para usar folguista ainda.</div>'}</div>`;
   }
-  if(!D.setores.some(x=>x.folguistas))return '';
   return `<label style="display:flex;gap:7px;align-items:center;margin-top:8px;font-size:13px;text-transform:none;letter-spacing:0;color:inherit">
     <input type="checkbox" ${s.usaFolguista?'checked':''} onchange="alternarUsaFolg('${s.id}')"> Usar folguista neste setor</label>`;
 }
@@ -4003,13 +4028,21 @@ function setorInicial(){
   if(s)D.cfg.setorVisivel=s.id;
 }
 
+/* 15/12: quem olha um setor que usa folguista precisa ver o folguista junto,
+   senão não tem como escalá-lo nem conferir o que ele cobre ali */
+function comFolguistas(lista){
+  const fs=D.setores.find(x=>x.folguistas);
+  if(!fs||lista.includes(fs)||!lista.some(x=>x.usaFolguista))return lista;
+  if(!(D.colaboradores||[]).some(c=>c.setorId===fs.id))return lista;
+  return lista.concat(fs);
+}
 function setoresVis(){
   if(!FILTRO){
     const s=setorNaTela();
-    if(s)return D.setores.filter(x=>x.id===s);
+    if(s)return comFolguistas(D.setores.filter(x=>x.id===s));
     return D.setores;
   }
-  if(FILTRO.tipo==='setor')return D.setores.filter(s=>s.id===FILTRO.id);
+  if(FILTRO.tipo==='setor')return comFolguistas(D.setores.filter(s=>s.id===FILTRO.id));
   const c=colabDe(FILTRO.id);
   return D.setores.filter(s=>c&&s.id===c.setorId);
 }
@@ -6537,7 +6570,8 @@ function renderCartoes(){
         if(dsem(d)===6)cl+=' dom';
         const sgp=(cl==='t'&&ehGrupo(c.setorId))?postosNoDia(c.id,d):[];
         const sfo=(cl==='t'&&ehFolguista(c))?cobreNoDia(c.id,d):'';
-        const sml=sgp.length?siglaPostos(c.setorId,sgp):(sfo?siglaSetor(setorDe(sfo)):'');
+        const sfp=sfo&&ehGrupo(sfo)?postosNoDia(c.id,d):[];
+        const sml=sgp.length?siglaPostos(c.setorId,sgp):(sfp.length?siglaPostos(sfo,sfp):(sfo?siglaSetor(setorDe(sfo)):''));
         cel+=`<div class="d ${cl}${sml?' cp':''}" title="${esc(DC[dsem(d)])} ${d} · ${esc(dica)}${esc(nomeCobre(c.id,d))}">${d}${sml?`<small>${esc(sml)}</small>`:''}</div>`;
       }
       return `<div class="pes"><h4>${esc(c.nome)}</h4>
