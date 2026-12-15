@@ -69,6 +69,10 @@ label{display:block;font-size:11px;font-weight:600;color:var(--fraco);margin-bot
 .grade{display:grid;gap:12px}
 .g2{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
 .g3{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
+/* 15/12: com auto-fit, setor de 2 pessoas (Copa) esticava cada cartão até
+   meia tela e o calendário ficava gigante. auto-fill mantém as colunas vazias:
+   o cartão tem o mesmo tamanho em todo setor, o padrão da Cozinha. */
+#cartoes .grade.g3{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}
 .g4{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;padding:7px 9px;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco);border-bottom:2px solid var(--borda);white-space:nowrap}
@@ -128,6 +132,16 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
 .nota.bo{background:#eaf6f0;border-left-color:var(--verde);color:#1e5c42}
 /* grade do mês */
 .cel{padding:2px 1px!important;text-align:center}
+/* postos dos grupos (15/12) */
+.cel button{position:relative}
+.cel button .pst{position:absolute;right:-3px;bottom:-4px;font-style:normal;font-size:7.5px;line-height:1;
+  font-weight:800;color:#fff;padding:1px 2px;border-radius:3px;box-shadow:0 0 0 1px #fff;pointer-events:none}
+.cel button .pst.div{outline:1px dashed #333;outline-offset:0}
+.cel button .pst.sem{background:#c1663f}
+tr.pst-linha td{font-size:9px;color:var(--fraco);text-align:center;padding:2px 1px;border-top:1px dashed var(--borda);white-space:nowrap}
+tr.pst-linha td.furo{background:#fde8e4;color:#a2321c;font-weight:700}
+.cal .d.cp{flex-direction:column;line-height:1}
+.cal .d small{font-size:6.5px;font-weight:800;opacity:.9;margin-top:1px}
 .cel button{width:31px;height:29px;border:1px solid transparent;border-radius:7px;
   background:var(--azul-suave);color:var(--azul);cursor:pointer;padding:0;
   /* era `font:700 11px inherit`, que o navegador descartava inteiro: no atalho
@@ -1087,7 +1101,8 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
     <div class="linha"><button class="btn mini" onclick="novoTurno()">+ Turno</button></div>
     <div class="rolar"><div id="lista-turnos"></div></div></div>
   <div class="card"><h3>Setores e funções</h3>
-    <div class="linha"><button class="btn mini" onclick="novoSetor()">+ Setor</button></div>
+    <div class="linha"><button class="btn mini" onclick="novoSetor()">+ Setor</button>
+      <button class="btn mini sec" onclick="juntarSetores()" title="Para setores que dividem o mesmo time de pessoas, como Padaria, Confeitaria e Copa">Juntar setores em grupo com postos</button></div>
     <div id="lista-setores"></div></div>
   <div class="card"><h3>Feriados <span class="tag">calculados automaticamente</span></h3>
     <div class="grade g3" style="margin-bottom:12px">
@@ -1306,6 +1321,7 @@ function migrar(o){
 
   /* cada migração isolada: uma falha não leva o resto junto */
   try{o.cfg=Object.assign({},PADRAO.cfg,o.cfg||{});}catch(e){}
+  try{o.postoMes=o.postoMes||{};o.postoMan=o.postoMan||{};}catch(e){}
   try{o.faltas=o.faltas||{};o.manuais=o.manuais||{};o.escalaMes=o.escalaMes||{};o.demanda=o.demanda||{};
     if(!o.ponte||typeof o.ponte!=='object')o.ponte={};
     ['afastamentos','feriados','modelos','historico','ajustesBanco'].forEach(k=>{if(!Array.isArray(o[k]))o[k]=[];});
@@ -2500,6 +2516,9 @@ function gerar(indices){
   D.setores.forEach(st=>otimizarSetor(st.id));
   corrigirInterjornada();
   corrigirSequencias();
+  /* grupos com postos: depois de saber quem trabalha, distribui onde cada um fica */
+  const diasG=(indices||[]).flatMap(i=>(sems[i]||[]).filter(Boolean));
+  D.setores.filter(s=>ehGrupo(s.id)).forEach(s=>distribuirPostos(s.id,diasG));
   logar(`Escala gerada para ${indices.length} semana(s) de ${rotMes()}`);
   salvar();renderTudo();
 }
@@ -2569,6 +2588,221 @@ function corrigirSequencias(){
     }
   });
 }
+/* ===================== GRUPO DE SETORES COM POSTOS =====================
+   Pedido de 15/12/2026: Padaria, Confeitaria e Copa têm um time só, que se
+   reveza entre os três. A necessidade continua por HORÁRIO (turno) — é ela
+   que decide quem trabalha e quem folga, com as mesmas regras de sempre. Por
+   cima disso, cada pessoa que trabalha no dia recebe um POSTO, ou dois
+   quando o dia é dividido ("Padaria › Copa": começa num, termina no outro).
+
+   Onde mora:
+     setor.postos = [{id, nome, sigla, cor, dias:[seg..dom → true/false]}]
+     colab.postosOk = [ids]  (vazio ou ausente = faz todos)
+     D.postoMes[ym][cid][d] = 'pid'  ou  'pid1>pid2'
+     D.postoMan[ym]['cid-d'] = true  → escolhido à mão, o automático respeita
+   Mês protegido: toda escrita passa por setPostoEm, que tem a mesma trava
+   das células. */
+const ehGrupo=sid=>!!(setorDe(sid).postos||[]).length;
+const postosDe=sid=>setorDe(sid).postos||[];
+const postoPorId=(sid,pid)=>postosDe(sid).find(p=>p.id===pid);
+function podePosto(c,pid){const l=c.postosOk; return !l||!l.length||l.includes(pid);}
+function getPostoEm(ym,cid,d){return D.postoMes?.[ym]?.[cid]?.[d]||'';}
+function setPostoEm(ym,cid,d,v,man){
+  if(barrarProtegido(ym))return false;
+  D.postoMes=D.postoMes||{}; D.postoMan=D.postoMan||{};
+  D.postoMes[ym]=D.postoMes[ym]||{}; D.postoMes[ym][cid]=D.postoMes[ym][cid]||{};
+  if(v)D.postoMes[ym][cid][d]=v; else delete D.postoMes[ym][cid][d];
+  D.postoMan[ym]=D.postoMan[ym]||{};
+  if(man)D.postoMan[ym][cid+'-'+d]=true; else delete D.postoMan[ym][cid+'-'+d];
+  return true;
+}
+const postoMan=(ym,cid,d)=>!!D.postoMan?.[ym]?.[cid+'-'+d];
+/* o posto só vale em dia de trabalho: numa folga, o que estiver guardado é ignorado */
+function postosNoDia(cid,d){
+  const c=colabDe(cid); if(!c||!ehGrupo(c.setorId))return [];
+  if(!ehTurno(getE(cid,d))||faltou(cid,d))return [];
+  const v=getPostoEm(mesAtivo,cid,d); if(!v)return [];
+  return v.split('>').filter(pid=>postoPorId(c.setorId,pid));
+}
+const postoAberto=(p,d)=>!p.dias||p.dias[dsem(d)]!==false;
+/* quem cobre cada posto no dia (dia dividido conta nos dois) */
+function coberturaPostos(sid,d){
+  const out={}; postosDe(sid).forEach(p=>out[p.id]=[]);
+  EQ().filter(c=>c.setorId===sid).forEach(c=>postosNoDia(c.id,d).forEach(pid=>out[pid]&&out[pid].push(c)));
+  return out;
+}
+function postosDescobertos(sid){
+  let n=0; for(let d=1;d<=nDias();d++){const cb=coberturaPostos(sid,d);
+    postosDe(sid).forEach(p=>{if(postoAberto(p,d)&&!cb[p.id].length)n++;});}
+  return n;
+}
+/* Distribuição automática, dia a dia. Mantém o que foi escolhido à mão.
+   1) cada posto aberto recebe alguém que sabe fazê-lo, revezando: vai quem
+      menos esteve naquele posto no mês;
+   2) sobrou posto e acabou gente → alguém divide o dia (o que menos dividiu);
+   3) sobrou gente → reforça o posto que essa pessoa menos fez. */
+function distribuirPostos(sid,dias){
+  if(!ehGrupo(sid)||barrarProtegido(mesAtivo))return;
+  const ps=postosDe(sid), time=EQ().filter(c=>c.setorId===sid);
+  const conta={}, divs={};
+  time.forEach(c=>{conta[c.id]={};ps.forEach(p=>conta[c.id][p.id]=0);divs[c.id]=0;});
+  const ini=t=>{const x=turnoDe(t)?.inicio||'99:99';return x;};
+  for(let d=1;d<=nDias();d++){
+    const trab=time.filter(c=>ehTurno(getE(c.id,d))&&!faltou(c.id,d))
+      .sort((a,b)=>ini(getE(a.id,d)).localeCompare(ini(getE(b.id,d))));
+    const mexe=dias.includes(d);
+    const lugar={};
+    trab.forEach(c=>{
+      const v=getPostoEm(mesAtivo,c.id,d);
+      if(!mexe||postoMan(mesAtivo,c.id,d))lugar[c.id]=v?v.split('>').filter(pid=>postoPorId(sid,pid)):[];
+    });
+    if(mexe){
+      const abertos=ps.filter(p=>postoAberto(p,d));
+      const cobertos=new Set(); Object.values(lugar).forEach(l=>l.forEach(pid=>cobertos.add(pid)));
+      const livres=()=>trab.filter(c=>!lugar[c.id]);
+      /* postos com menos gente capaz escolhem primeiro */
+      const falta=abertos.filter(p=>!cobertos.has(p.id))
+        .sort((a,b)=>trab.filter(c=>podePosto(c,a.id)).length-trab.filter(c=>podePosto(c,b.id)).length);
+      const sobra=[];
+      falta.forEach(p=>{
+        const cand=livres().filter(c=>podePosto(c,p.id))
+          .sort((a,b)=>conta[a.id][p.id]-conta[b.id][p.id]||((trab.indexOf(a)+d)%trab.length)-((trab.indexOf(b)+d)%trab.length));
+        if(cand.length){lugar[cand[0].id]=[p.id];cobertos.add(p.id);}else sobra.push(p);
+      });
+      sobra.forEach(p=>{
+        const cand=trab.filter(c=>lugar[c.id]&&lugar[c.id].length===1&&podePosto(c,p.id)&&!postoMan(mesAtivo,c.id,d))
+          .sort((a,b)=>divs[a.id]-divs[b.id]);
+        if(cand.length){lugar[cand[0].id]=[lugar[cand[0].id][0],p.id];divs[cand[0].id]++;}
+      });
+      livres().forEach(c=>{
+        const op=abertos.filter(p=>podePosto(c,p.id)).sort((a,b)=>conta[c.id][a.id]-conta[c.id][b.id]);
+        if(op.length)lugar[c.id]=[op[0].id];
+      });
+      trab.forEach(c=>{ if(postoMan(mesAtivo,c.id,d))return;
+        setPostoEm(mesAtivo,c.id,d,(lugar[c.id]||[]).join('>'),false); });
+    }
+    trab.forEach(c=>(lugar[c.id]||[]).forEach(pid=>{if(conta[c.id][pid]!==undefined)conta[c.id][pid]++;}));
+  }
+}
+function distribuirPostosMes(sid){
+  if(barrarProtegido(mesAtivo))return;
+  const nm=Object.keys(D.postoMan?.[mesAtivo]||{}).filter(k=>colabDe(k.split('-').slice(0,-1).join('-'))?.setorId===sid).length;
+  if(!confirm(`Distribuir os postos de ${setorDe(sid).nome} em ${rotMes()}?`+(nm?`\n\n${nm} escolha(s) feita(s) à mão serão mantidas.`:'')))return;
+  distribuirPostos(sid,Array.from({length:nDias()},(_,i)=>i+1));
+  logar(`${setorDe(sid).nome}: postos distribuídos em ${rotMes()}`);
+  salvar();renderTudo();
+}
+/* rótulo do posto do dia: "P" ou "P›O" */
+function siglaPostos(sid,l){return l.map(pid=>postoPorId(sid,pid)?.sigla||'?').join('›');}
+function badgePosto(cid,d){
+  const c=colabDe(cid); if(!c||!ehGrupo(c.setorId))return '';
+  const l=postosNoDia(cid,d);
+  if(!ehTurno(getE(cid,d)))return '';
+  if(!l.length)return '<i class="pst sem" title="sem posto">?</i>';
+  const p0=postoPorId(c.setorId,l[0]);
+  return `<i class="pst${l.length>1?' div':''}" style="background:${p0?.cor||'#888'}">${esc(siglaPostos(c.setorId,l))}</i>`;
+}
+function nomePostos(cid,d){const c=colabDe(cid),l=postosNoDia(cid,d);
+  return l.length?' · posto: '+l.map(pid=>postoPorId(c.setorId,pid)?.nome).join(' › '):'';}
+/* linhas no pé do grupo: quem está em cada posto, dia a dia */
+function linhasPostos(st,n,ativos,hojeD){
+  if(!ehGrupo(st.id))return '';
+  let h='';
+  postosDe(st.id).forEach(p=>{
+    h+=`<tr class="pst-linha"><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:3px 8px">
+      <span class="ponto" style="background:${p.cor}"></span> <b>${esc(p.nome)}</b> <span style="font-size:10px;color:var(--fraco)">posto</span></td>`;
+    for(let d=1;d<=n;d++){
+      const quem=coberturaPostos(st.id,d)[p.id]||[], ab=postoAberto(p,d);
+      const txt=quem.map(c=>c.nome.split(' ')[0].slice(0,6)).join('/');
+      h+=`<td class="pst-d${dsem(d)===6?' dom':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${ab&&!quem.length?' furo':''}"
+        title="${esc(p.nome)} · dia ${d}: ${ab?(quem.length?esc(quem.map(c=>c.nome).join(', ')):'NINGUÉM NO POSTO'):'posto fechado neste dia'}">${ab?(esc(txt)||'—'):''}</td>`;
+    }
+    h+=`<td colspan="4"></td></tr>`;
+  });
+  const fu=postosDescobertos(st.id);
+  h+=`<tr class="pst-linha so-tela"><td colspan="${n+5}" style="padding:5px 8px;font-size:11px">
+    <button class="btn mini sec" onclick="distribuirPostosMes('${st.id}')">Distribuir postos do mês</button>
+    <span style="margin-left:8px;color:${fu?'var(--terracota)':'var(--fraco)'}">${fu?`<b>${fu}</b> posto(s)-dia sem ninguém neste mês.`:'Todos os postos cobertos nos dias abertos.'}
+    Para trocar à mão, use os pincéis de posto na bolha.</span></td></tr>`;
+  return h;
+}
+/* pincéis de posto: aparecem na bolha quando algum grupo está na tela */
+function gruposVisiveis(){return setoresVis().filter(s=>ehGrupo(s.id)&&timeDe(s.id).length);}
+function pincelPosto(c,d){
+  const cc=colabDe(c); if(!cc)return;
+  const [tipo,pid]=pincel.split(':');
+  if(!ehGrupo(cc.setorId)||!postoPorId(cc.setorId,pid))
+    return alert(`${cc.nome} não é de um grupo com o posto "${pid}". Os pincéis de posto valem só para ${gruposVisiveis().map(s=>s.nome).join(', ')||'grupos'}.`);
+  if(!ehTurno(getE(c,d)))return alert(`${cc.nome} não trabalha no dia ${d}. Escolha primeiro o horário (turno), depois o posto.`);
+  if(!podePosto(cc,pid)&&!confirm(`${cc.nome} não está marcado para o posto ${postoPorId(cc.setorId,pid).nome}. Colocar mesmo assim?`))return;
+  const atual=postosNoDia(c,d);
+  let v;
+  if(tipo==='PO')v=pid;
+  else{ /* PD: termina o dia neste posto */
+    const prim=atual[0]&&atual[0]!==pid?atual[0]:null;
+    if(!prim)return alert(`Para dividir o dia, ${cc.nome} precisa já ter um posto de início diferente de ${postoPorId(cc.setorId,pid).nome}.`);
+    v=prim+'>'+pid;
+  }
+  if(setPostoEm(mesAtivo,c,d,v,true)){salvar();renderTudo();}
+}
+/* Ajustes: juntar setores num grupo */
+function juntarSetores(){
+  const cands=D.setores.filter(s=>!ehGrupo(s.id));
+  const lista=cands.map((s,i)=>`${i+1}. ${s.nome.trim()} (${EQ().filter(c=>c.setorId===s.id).length} pessoa(s))`).join('\n');
+  const r=prompt(`Quais setores viram um grupo com postos? Digite os números separados por vírgula.\n\n${lista}`,'');
+  if(r===null)return;
+  const sel=[...new Set(r.split(/[,\s;]+/).map(x=>cands[+x-1]).filter(Boolean))];
+  if(sel.length<2)return alert('Escolha pelo menos dois setores.');
+  const nome=prompt('Nome do grupo:',sel.map(s=>s.nome.trim()).join(' · '));
+  if(!nome)return;
+  const usadas=new Set();
+  const sigla=n=>{const t=n.trim().toUpperCase();for(const ch of t.replace(/[^A-ZÀ-Ú]/g,'')){if(!usadas.has(ch)){usadas.add(ch);return ch;}}return t.slice(0,2);};
+  const g={id:uid(),nome,cor:sel[0].cor,funcoes:[...new Set(sel.flatMap(s=>s.funcoes||[]))],
+    postos:sel.map(s=>({id:uid(),nome:s.nome.trim(),sigla:sigla(s.nome),cor:s.cor,dias:[true,true,true,true,true,true,true]}))};
+  const pos=D.setores.indexOf(sel[0]);
+  D.setores.splice(pos,0,g);
+  let mov=0;
+  (D.colaboradores||[]).forEach(c=>{if(sel.some(s=>s.id===c.setorId)){c.setorId=g.id; c.postosOk=g.postos.map(p=>p.id); mov++;}});
+  /* os turnos que eram só de um dos setores passam a valer no grupo */
+  D.turnos.forEach(t=>{if(t.setores&&t.setores.length&&t.setores.some(x=>sel.some(s=>s.id===x))&&!t.setores.includes(g.id))t.setores.push(g.id);});
+  D.setores=D.setores.filter(s=>!sel.includes(s));
+  logar(`Grupo "${nome}" criado com ${sel.length} postos; ${mov} pessoa(s) movida(s)`);
+  salvar();renderTudo();
+  alert(`Grupo "${nome}" criado.\n\n• ${mov} pessoa(s) passaram para o grupo, marcadas para todos os postos.\n• Agora diga quantas pessoas o grupo precisa em cada horário (aba Necessidade).\n• Em Ajustes › Setores dá para mudar sigla, dias de cada posto e quem faz cada um.\n\nA escala já montada não mudou.`);
+}
+function editPosto(sid,pid,campo,v){
+  const p=postoPorId(sid,pid); if(!p)return;
+  if(campo==='dia'){p.dias=p.dias||[true,true,true,true,true,true,true]; p.dias[v]=!(p.dias[v]!==false);}
+  else if(campo==='sigla')p.sigla=String(v).trim().toUpperCase().slice(0,2)||p.sigla;
+  else if(campo==='nome')p.nome=String(v).trim()||p.nome;
+  salvar();renderTudo();
+}
+function editPostoOk(cid,pid){
+  const c=colabDe(cid); if(!c)return;
+  const todos=postosDe(c.setorId).map(p=>p.id);
+  let l=(c.postosOk&&c.postosOk.length)?c.postosOk.slice():todos.slice();
+  l=l.includes(pid)?l.filter(x=>x!==pid):l.concat(pid);
+  if(!l.length)return alert(`${c.nome} precisa poder fazer pelo menos um posto.`);
+  c.postosOk=l; salvar();renderTudo();
+}
+function blocoPostosAjustes(s){
+  if(!ehGrupo(s.id))return '';
+  const ps=postosDe(s.id), time=EQ().filter(c=>c.setorId===s.id);
+  return `<div style="margin-top:9px;border-top:1px dashed var(--borda);padding-top:9px">
+    <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco);margin-bottom:6px">Postos do grupo — dias em que cada um funciona</div>
+    <table style="font-size:12px;border-collapse:collapse"><tr><th style="text-align:left;padding:2px 6px">Posto</th><th>Sigla</th>${DC.map(x=>`<th style="padding:2px 4px">${x}</th>`).join('')}</tr>
+    ${ps.map(p=>`<tr><td style="padding:2px 6px"><span class="ponto" style="background:${p.cor}"></span>
+        <input type="text" value="${esc(p.nome)}" style="width:130px;padding:3px 6px" onchange="editPosto('${s.id}','${p.id}','nome',this.value)"></td>
+      <td><input type="text" value="${esc(p.sigla)}" maxlength="2" style="width:38px;padding:3px 6px;text-align:center" onchange="editPosto('${s.id}','${p.id}','sigla',this.value)"></td>
+      ${DC.map((_,w)=>`<td style="text-align:center"><input type="checkbox" ${(p.dias||[])[w]!==false?'checked':''} onchange="editPosto('${s.id}','${p.id}','dia',${w})"></td>`).join('')}</tr>`).join('')}
+    </table>
+    <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco);margin:10px 0 6px">Quem faz cada posto</div>
+    <table style="font-size:12px;border-collapse:collapse"><tr><th style="text-align:left;padding:2px 6px">Pessoa</th>${ps.map(p=>`<th style="padding:2px 8px">${esc(p.nome)}</th>`).join('')}</tr>
+    ${time.map(c=>`<tr><td style="padding:2px 6px">${esc(c.nome)}</td>${ps.map(p=>`<td style="text-align:center"><input type="checkbox" ${podePosto(c,p.id)?'checked':''} onchange="editPostoOk('${c.id}','${p.id}')"></td>`).join('')}</tr>`).join('')||'<tr><td>—</td></tr>'}
+    </table></div>`;
+}
+
+function postoQualquer(pid){for(const s of D.setores){const p=(s.postos||[]).find(x=>x.id===pid);if(p)return p;}return null;}
 function gerarMes(){
   if(!EQ().length)return alert('Cadastre a equipe primeiro.');
   const n=Object.keys(D.manuais[mesAtivo]||{}).length;
@@ -5147,6 +5381,7 @@ function clicarCel(c,d){
   if(barrarProtegido(mesAtivo))return;
   const af=afastadoNoDia(c,d);
   if(af)return alert(`${colabDe(c)?.nome} está em ${TIPOS_AF[af.tipo].nome} de ${brData(af.ini)} a ${brData(af.fim)}.\n\nPara mudar, edite o período na aba Equipe.`);
+  if(/^P[OD]:/.test(pincel))return pincelPosto(c,d);
   if(pincel==='CICLO'){
     const o=['F',...D.turnos.map(t=>t.id),'FER'];
     setE(c,d,o[(o.indexOf(getE(c,d))+1)%o.length],true);
@@ -5197,11 +5432,14 @@ function espalharLeque(){
      área zero, e o clique passava direto. */
   if(!el.classList.contains('p-bolha')){bts.forEach(b=>{b.style.transform='';b.style.transitionDelay='';});return;}
   const aberta=el.classList.contains('aberta');
-  const n=bts.length||1;
-  bts.forEach((b,i)=>{
+  /* anel de dentro: horários; anel de fora: postos dos grupos (pb2) */
+  const dentro=bts.filter(b=>!b.classList.contains('pb2')), fora=bts.filter(b=>b.classList.contains('pb2'));
+  bts.forEach((b)=>{
     if(!aberta){b.style.transform='translate(-50%,-50%) scale(0)';return;}
-    const ang=(-Math.PI/2)+(i*2*Math.PI/n);
-    const x=Math.cos(ang)*RAIO_LEQUE, y=Math.sin(ang)*RAIO_LEQUE;
+    const anel=b.classList.contains('pb2')?fora:dentro, i=anel.indexOf(b), n=anel.length||1;
+    const raio=b.classList.contains('pb2')?RAIO_LEQUE*1.72:RAIO_LEQUE;
+    const ang=(-Math.PI/2)+(i*2*Math.PI/n)+(b.classList.contains('pb2')?Math.PI/n:0);
+    const x=Math.cos(ang)*raio, y=Math.sin(ang)*raio;
     b.style.transitionDelay=(i*18)+'ms';
     b.style.transform=`translate(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${y.toFixed(1)}px)) scale(1)`;
   });
@@ -5251,6 +5489,7 @@ function armarArrasto(bolha){
 addEventListener('resize',()=>{if(posPincel()==='bolha')aplicarPosBolha();});
 /* código curto de cada pincel, para caber no botão redondo */
 function curtoPincel(v){
+  if(/^P[OD]:/.test(v)){const p=postoQualquer(v.slice(3));return (v[1]==='D'?'›':'')+(p?p.sigla:'?');}
   if(v==='CICLO')return '↻';
   if(v==='LIMPAR')return '↺';
   if(v==='F')return 'F';
@@ -5266,6 +5505,7 @@ const ICONE_PINCEL=`<svg viewBox="0 0 24 24" aria-hidden="true">
 </svg>`;
 /* cor do selo, para ele mostrar o estado e não só a letra */
 function corPincel(){
+  if(/^P[OD]:/.test(pincel)){const p=postoQualquer(pincel.slice(3));return pincel[1]==='D'?{bg:'#fff',tx:p?.cor||'var(--azul)'}:{bg:p?.cor||'#888',tx:'#fff'};}
   if(pincel==='F')return {bg:'#e8edf1',tx:'#4a5b68'};
   if(pincel==='FER')return {bg:'#d9a13b',tx:'#fff'};
   if(pincel==='CICLO'||pincel==='LIMPAR')return {bg:'#fff',tx:'var(--azul)'};
@@ -5274,6 +5514,7 @@ function corPincel(){
 }
 /* rótulo curto do estado escolhido, para caber na bolinha */
 function rotPincel(){
+  if(/^P[OD]:/.test(pincel))return curtoPincel(pincel);
   if(pincel==='CICLO')return '↻';
   if(pincel==='LIMPAR')return '↺';
   if(pincel==='F')return 'F';
@@ -5298,6 +5539,11 @@ function renderPincel(){
     +b('F','F · Folga','background:var(--folga);color:var(--folga-tx)','background:#e8edf1;color:#4a5b68')
     +b('FER','FÉ · Férias','background:var(--ferias);color:var(--ferias-tx)','background:#d9a13b;color:#fff')
     +b('LIMPAR','Soltar do manual')
+    +(()=>{const vis=gruposVisiveis(); if(!vis.length)return '';
+      const vistos=new Set(), ps=[];
+      vis.forEach(st=>postosDe(st.id).forEach(p=>{if(!vistos.has(p.id)){vistos.add(p.id);ps.push(p);}}));
+      return ps.map(p=>b('PO:'+p.id,esc(p.sigla)+' · posto '+esc(p.nome),`background:${p.cor}22;color:${p.cor};border-color:${p.cor}55`,`background:${p.cor};color:#fff`)
+        +b('PD:'+p.id,'›'+esc(p.sigla)+' · dia dividido: termina em '+esc(p.nome),`background:#fff;color:${p.cor};border-color:${p.cor}`,`background:#fff;color:${p.cor};outline:2px dashed ${p.cor};outline-offset:-5px`)).join('').replace(/class="pb /g,'class="pb pb2 ');})()
     +'<span style="font-size:11px;color:var(--fraco);margin-left:4px">Escolha um estado e clique nas células. "Soltar do manual" devolve a célula ao gerador.</span>'
     +(pos==='bolha'
       ? '</div><button class="bolha" title="Pincel atual: '+esc(rotPincel())
@@ -5517,8 +5763,8 @@ function renderGrade(){
           ${mvPara.has(d)?`title="${mvPara.get(d).de!=null?`Dia sugerido para a folga, que sai do dia ${mvPara.get(d).de}`:'Dia sugerido para uma folga a mais'} — fecha a semana ${esc(mvPara.get(d).semana)}."`
             :semRuim.has(d)?`title="Semana abaixo do mínimo de ${fmin} folgas."`:''}>
           <button class="${cls}${ehMan(c.id,d)?' man':''}" style="${fal?'':estCel(v)}"
-            title="${esc(c.nome)} · dia ${d} (${DIAS[dsem(d)]}) · ${esc(nm)}${ehMan(c.id,d)?' · ajuste manual':''}"
-            onclick="clicarCel('${c.id}',${d})">${fal?'!':rotCel(v)}</button></td>`;
+            title="${esc(c.nome)} · dia ${d} (${DIAS[dsem(d)]}) · ${esc(nm)}${esc(nomePostos(c.id,d))}${ehMan(c.id,d)?' · ajuste manual':''}"
+            onclick="clicarCel('${c.id}',${d})">${fal?'!':rotCel(v)}${fal?'':badgePosto(c.id,d)}</button></td>`;
       }
       h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b></td>
           <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${fg} folga(s) no mês. A semana com menos folgas é a de ${esc(rotPior)}, com ${piorSem===null?'—':piorSem} — o mínimo é ${fmin} por semana.${semRuim.size?' A semana irregular está marcada na linha, e o dia sugerido para a folga vem tracejado dentro dela.':''}">
@@ -5534,6 +5780,7 @@ function renderGrade(){
             <b class="${ds>lim?'ruim':'ok'}">${ds}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${lim}</span>
             ${vem?`<br><span style="font-size:8px;color:var(--fraco)">vem ${esc(rotMesDe(mesAnterior(mesAtivo)).split(' ')[0].slice(0,3).toLowerCase())} +${vem}</span>`:''}</td></tr>`;
     });
+    h+=linhasPostos(st,n,ativos,hojeD);
   });
   el.className=(D.cfg.gradeTam==='grande'?'g-g':D.cfg.gradeTam==='medio'?'g-m':'')
               +(coresFortes()?' cor-forte':'')
@@ -6008,7 +6255,7 @@ function renderCartoes(){
       <span><i class="q sv"></i>sem escala</span></div>`
   +setoresVis().map(st=>{
     const time=timeDe(st.id);if(!time.length)return'';
-    return `<div style="margin-bottom:16px"><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul);margin-bottom:9px"><span class="ponto" style="background:${st.cor}"></span> ${esc(st.nome)}</h3>
+    return `<div style="margin-bottom:16px"><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul);margin-bottom:9px"><span class="ponto" style="background:${st.cor}"></span> ${esc(st.nome)}${ehGrupo(st.id)?`<span style="text-transform:none;letter-spacing:0;font-weight:500;font-size:11px;color:var(--fraco);margin-left:10px">postos: ${postosDe(st.id).map(p=>`<b style="color:${p.cor}">${esc(p.sigla)}</b> ${esc(p.nome)}`).join(' · ')} · <b>A›B</b> = dia dividido</span>`:''}</h3>
     <div class="grade g3">${time.map(c=>{
       let nt=0,nf=0,na=0,nv=0;
       let cel='';
@@ -6021,11 +6268,12 @@ function renderCartoes(){
           dica=af?rotAfast(af):(v==='FER'?'Férias':(TIPOS_AF[v.slice(3)]?.nome||'Afastado'));
         }else if(ehTurno(v)){
           cl='t'; nt++;
-          dica='Trabalha'+(t?' · '+t.nome+' · '+(t.inicio||'')+' às '+(t.fim||''):'');
+          dica='Trabalha'+(t?' · '+t.nome+' · '+(t.inicio||'')+' às '+(t.fim||''):'')+nomePostos(c.id,d);
         }else if(v==='F'){ cl='f'; nf++; dica='Folga'; }
         else{ cl='sv'; nv++; dica='Sem escala — dia ainda não montado'; }
         if(dsem(d)===6)cl+=' dom';
-        cel+=`<div class="d ${cl}" title="${esc(DC[dsem(d)])} ${d} · ${esc(dica)}">${d}</div>`;
+        const sgp=(cl==='t'&&ehGrupo(c.setorId))?postosNoDia(c.id,d):[];
+        cel+=`<div class="d ${cl}${sgp.length?' cp':''}" title="${esc(DC[dsem(d)])} ${d} · ${esc(dica)}">${d}${sgp.length?`<small>${esc(siglaPostos(c.setorId,sgp))}</small>`:''}</div>`;
       }
       return `<div class="pes"><h4>${esc(c.nome)}</h4>
       <div class="fn">${esc(c.cargo)||'—'} · ${nv===n?'<b>sem escala neste mês</b>':`<b>${nt}</b> trabalha · <b>${nf}</b> folga${na?' · '+na+' afast.':''}${nv?' · <b>'+nv+'</b> sem escala':''}`}</div>
@@ -7647,7 +7895,7 @@ function renderAjustes(){
         ${(s.funcoes||[]).map((f,j)=>`<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600;background:var(--azul-suave);color:var(--azul)">${esc(f)}
           <button onclick="delFun('${s.id}',${j})" style="border:none;background:none;cursor:pointer;color:var(--fraco);font-weight:700;padding:0">×</button></span>`).join('')
         ||'<span style="font-size:12px;color:var(--fraco)">nenhuma</span>'}
-        <button class="btn sec mini" onclick="addFun('${s.id}')">+ Função</button></div></div>`).join('');
+        <button class="btn sec mini" onclick="addFun('${s.id}')">+ Função</button></div>${blocoPostosAjustes(s)}</div>`).join('');
 }
 
 /* ============ cópias automáticas ============ */
