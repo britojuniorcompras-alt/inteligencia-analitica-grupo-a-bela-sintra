@@ -1031,6 +1031,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
     <button class="btn" onclick="baixarFechamento()">Baixar planilha (.csv)</button>
     <button class="btn sec" onclick="window.print()">Imprimir</button>
   </div>
+  <div class="card nao-imp"><h3>Saída do dia <span class="tag">o RH anota a hora em que cada um saiu</span></h3><div class="rolar"><div id="box-saidas"></div></div></div>
   <div class="card"><h3>Resumo por pessoa</h3><div class="rolar"><div id="tab-fech"></div></div></div>
   <div class="card"><h3>Caixinha do mês <span class="tag" id="tag-cxx">rateio por dias trabalhados</span></h3>
     <div id="box-caixinha"></div></div>
@@ -1325,6 +1326,7 @@ function migrar(o){
   /* cada migração isolada: uma falha não leva o resto junto */
   try{o.cfg=Object.assign({},PADRAO.cfg,o.cfg||{});}catch(e){}
   try{(o.setores||[]).forEach(s=>{if(s.horarioIndividual===undefined&&/^sal[aã]o/i.test((s.nome||'').trim()))s.horarioIndividual=true;});}catch(e){}
+  try{if(!o.saidas||typeof o.saidas!=='object')o.saidas={};}catch(e){}
   try{o.postoMes=o.postoMes||{};o.postoMan=o.postoMan||{};o.cobreMes=o.cobreMes||{};o.cobreMan=o.cobreMan||{};}catch(e){}
   try{o.faltas=o.faltas||{};o.manuais=o.manuais||{};o.escalaMes=o.escalaMes||{};o.demanda=o.demanda||{};
     if(!o.ponte||typeof o.ponte!=='object')o.ponte={};
@@ -2238,6 +2240,8 @@ function saldoMes(cid,ym){
     });
   }
   mesAtivo=guard;
+  /* 15/12: saídas anotadas pelo RH (hora a mais ou a menos no dia) */
+  try{ saldo += difSaidasMes(cid,ym).min/60; }catch(e){}
   return h1(saldo);
 }
 function mesesComEscala(){return Object.keys(D.escalaMes||{}).sort();}
@@ -3235,6 +3239,78 @@ function salvarHorario(cid){
   fecharHorario(); salvar(); renderTudo();
 }
 function alternarHorarioSetor(sid){const s=setorDe(sid);s.horarioIndividual=!s.horarioIndividual;salvar();renderTudo();}
+/* ===================== SAÍDA DO DIA (RH) =====================
+   Pedido de 15/12/2026: o RH anota, dia a dia, a hora em que cada pessoa saiu.
+   O app compara com a saída planejada do dia (horário individual ou turno) e a
+   diferença entra no saldo do mês e no banco de horas. É fato registrado, como
+   a falta: vale mesmo em mês protegido (a escala continua travada).
+     D.saidas['AAAA-MM-DD'][cid] = 'HH:MM' */
+let diaSaida=null;
+const _hm=x=>{const[a,b]=String(x||'').split(':').map(Number);return isNaN(a)?null:a*60+(b||0);};
+function saidaPlanejada(cid,d){const t=turnoEf(cid,d);return t?{ini:t.inicio,fim:t.fim}:null;}
+/* diferença em minutos: real − planejada, contando a virada da meia-noite */
+function difSaida(cid,d,real){
+  const p=saidaPlanejada(cid,d); if(!p||!real)return null;
+  const i=_hm(p.ini); let f=_hm(p.fim), r=_hm(real); if(i===null||f===null||r===null)return null;
+  if(f<=i)f+=1440; if(r<i-180)r+=1440;   /* saída real antes da entrada (menos 3h de folga) = depois da meia-noite */
+  return r-f;
+}
+const saidaReal=(cid,ymd)=>D.saidas?.[ymd]?.[cid]||'';
+const isoDe2=(ym,d)=>ym+'-'+String(d).padStart(2,'0');
+function fmtMin(m){if(m===null||m===undefined)return '';const s=m<0?'−':'+';m=Math.abs(m);return s+Math.floor(m/60)+'h'+String(m%60).padStart(2,'0');}
+/* soma do mês, em horas (vai para o saldo) */
+function difSaidasMes(cid,ym){
+  const guarda=mesAtivo; mesAtivo=ym; let t=0, n=0;
+  try{ for(let d=1;d<=nDias();d++){ const r=saidaReal(cid,isoDe2(ym,d)); if(!r||!trabalha(cid,d))continue;
+    const m=difSaida(cid,d,r); if(m!==null){t+=m;n++;} } } finally{ mesAtivo=guarda; }
+  return {horas:h1(t/60), dias:n, min:t};
+}
+function anotarSaida(cid,d,v){
+  const k=isoDe2(mesAtivo,d); D.saidas=D.saidas||{};
+  if(v){D.saidas[k]=D.saidas[k]||{}; D.saidas[k][cid]=v;}
+  else if(D.saidas[k]){delete D.saidas[k][cid]; if(!Object.keys(D.saidas[k]).length)delete D.saidas[k];}
+  logar(`Saída de ${colabDe(cid)?.nome} em ${brData(k)}: ${v||'apagada'}`);
+  salvar(); try{renderFech();}catch(e){renderSaidas();}
+}
+function andarDiaSaida(p){diaSaida=Math.min(nDias(),Math.max(1,(diaSaida||1)+p));renderSaidas();}
+function renderSaidas(){
+  const el=document.getElementById('box-saidas'); if(!el)return;
+  const n=nDias();
+  if(!diaSaida||diaSaida>n){const h=hojeISO(); diaSaida=h.slice(0,7)===mesAtivo?+h.slice(8):1;}
+  const d=diaSaida, k=isoDe2(mesAtivo,d);
+  let h=`<div class="linha" style="align-items:center;margin-bottom:8px">
+    <button class="btn sec mini" onclick="andarDiaSaida(-1)" ${d<=1?'disabled':''}>◀</button>
+    <b style="min-width:190px;text-align:center">${DIAS[dsem(d)]}, ${brData(k)}</b>
+    <button class="btn sec mini" onclick="andarDiaSaida(1)" ${d>=n?'disabled':''}>▶</button>
+    <select onchange="diaSaida=+this.value;renderSaidas()" style="width:auto;padding:4px 8px">${Array.from({length:n},(_,i)=>`<option value="${i+1}" ${i+1===d?'selected':''}>dia ${i+1}</option>`).join('')}</select>
+    <span style="font-size:12px;color:var(--fraco)">Digite a hora em que a pessoa saiu. Em branco = não anotado.</span></div>`;
+  let algum=false;
+  D.setores.forEach(st=>{
+    const time=ordenarTime(EQ().filter(c=>c.setorId===st.id&&trabalha(c.id,d)));
+    if(!time.length)return; algum=true;
+    h+=`<div style="margin:10px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul);font-weight:700"><span class="ponto" style="background:${st.cor}"></span> ${esc(st.nome)}</div>
+      <table style="font-size:13px"><thead><tr><th style="text-align:left">Colaborador</th><th>Turno</th><th>Entrada</th><th>Saída planejada</th><th>Saída real</th><th>Diferença</th></tr></thead><tbody>`;
+    time.forEach(c=>{
+      const p=saidaPlanejada(c.id,d), r=saidaReal(c.id,k), m=difSaida(c.id,d,r), t=turnoDe(getE(c.id,d));
+      h+=`<tr><td><b>${esc(c.nome)}</b>${typeof ehFolguista==='function'&&ehFolguista(c)&&cobreNoDia(c.id,d)?` <span style="font-size:10px;color:var(--fraco)">cobrindo ${esc(setorDe(cobreNoDia(c.id,d)).nome.trim())}</span>`:''}</td>
+        <td style="text-align:center">${esc(t?.cod||'')} ${esc(t?.nome||'')}</td>
+        <td style="text-align:center">${esc(p?.ini||'—')}</td>
+        <td style="text-align:center"><b>${esc(p?.fim||'—')}</b></td>
+        <td style="text-align:center"><input type="time" value="${esc(r)}" style="width:110px;padding:4px 6px" onchange="anotarSaida('${c.id}',${d},this.value)"></td>
+        <td style="text-align:center;font-weight:700;color:${m===null?'var(--fraco)':m>0?'#a2321c':m<0?'#b06a00':'var(--verde)'}">${m===null?'—':m===0?'no horário':fmtMin(m)}</td></tr>`;
+    });
+    h+='</tbody></table>';
+  });
+  if(!algum)h+='<p style="font-size:13px;color:var(--fraco)">Ninguém escalado para trabalhar neste dia.</p>';
+  /* resumo do mês */
+  const pess=EQ().map(c=>({c,r:difSaidasMes(c.id,mesAtivo)})).filter(x=>x.r.dias);
+  h+=`<div style="margin-top:14px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--fraco);font-weight:700">Saídas anotadas em ${esc(rotMes())}</div>`
+    +(pess.length?`<table style="font-size:13px;margin-top:4px"><thead><tr><th style="text-align:left">Colaborador</th><th>Dias anotados</th><th>Total do mês</th></tr></thead><tbody>
+      ${pess.map(x=>`<tr><td>${esc(x.c.nome)}</td><td style="text-align:center">${x.r.dias}</td><td style="text-align:center;font-weight:700;color:${x.r.min>0?'#a2321c':x.r.min<0?'#b06a00':'var(--verde)'}">${x.r.min===0?'0h00':fmtMin(x.r.min)}</td></tr>`).join('')}</tbody></table>
+      <p style="font-size:12px;color:var(--fraco);margin-top:6px">O total entra no saldo do mês e no banco de horas, logo abaixo. + saiu depois do planejado; − saiu antes.</p>`
+    :'<p style="font-size:13px;color:var(--fraco)">Nenhuma saída anotada neste mês ainda.</p>');
+  el.innerHTML=h;
+}
 function gerarMes(){
   if(!EQ().length)return alert('Cadastre a equipe primeiro.');
   const n=Object.keys(D.manuais[mesAtivo]||{}).length;
@@ -6219,6 +6295,7 @@ function renderGrade(){
         const fer=feriadoNoDia(d);
         const nm=fal?'FALTA':(af?af.nome:(v==='F'?'Folga':(v==='FER'?'Férias':(!v?'Sem escala — dia ainda não montado':turnoDe(v)?.nome+' '+turnoDe(v)?.inicio+'–'+turnoDe(v)?.fim))))
           +(fer?' · feriado: '+fer.nome:'')
+          +((ehTurno(v)&&saidaReal(c.id,iso(d)))?' · saiu às '+saidaReal(c.id,iso(d))+' ('+(difSaida(c.id,d,saidaReal(c.id,iso(d)))===0?'no horário':fmtMin(difSaida(c.id,d,saidaReal(c.id,iso(d)))))+')':'')
           +((ehTurno(v)&&horarioPessoa(c,dsem(d)))?' · horário individual: '+txtHorario(horarioPessoa(c,dsem(d)))+' ('+h1(calcHoras(horarioPessoa(c,dsem(d))))+'h)':'');
         h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}${(()=>{const r=semRuim.get(d); return r? ' sem-ruim'+(r.ini?' sem-ini':'')+(r.fim?' sem-fim':'') : '';})()}${mvPara.has(d)?' mv-para':''}"
           ${mvPara.has(d)?`title="${mvPara.get(d).de!=null?`Dia sugerido para a folga, que sai do dia ${mvPara.get(d).de}`:'Dia sugerido para uma folga a mais'} — fecha a semana ${esc(mvPara.get(d).semana)}."`
@@ -7975,6 +8052,7 @@ function salvarCfgCaixinha(){
 function renderFech(){
   const r=document.getElementById('rot-fech');if(r)r.textContent=rotMes();
   try{renderCaixinha();}catch(e){}   /* falha da caixinha nao derruba o fechamento */
+  try{renderSaidas();}catch(e){console.error(e)}
   const el=document.getElementById('tab-fech');if(!el)return;
   if(!D.colaboradores.length){el.innerHTML='<div class="vazio"><p>Sem equipe cadastrada.</p></div>';
     document.getElementById('tab-banco').innerHTML='';document.getElementById('tab-hist').innerHTML='';return;}
@@ -8026,7 +8104,7 @@ function renderFech(){
       <td style="text-align:right"><button class="btn sec mini nao-imp" onclick="pedirAjusteBanco('${c.id}')">Lançar</button></td></tr>`;
   });
   bk.innerHTML=b+`</tbody></table><p style="margin-top:10px;font-size:12px;color:var(--fraco)">
-    O saldo sai da escala: horas escaladas menos a jornada contratada, semana a semana.
+    O saldo sai da escala: horas escaladas menos a jornada contratada, semana a semana, mais as saídas anotadas pelo RH (hora a mais ou a menos).
     Use "Lançar" para compensações acertadas fora do app. Banco de horas depende do que o acordo coletivo permite.</p>`;
 
   /* histórico */
