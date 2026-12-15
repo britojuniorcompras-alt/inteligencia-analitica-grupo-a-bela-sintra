@@ -1102,7 +1102,8 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
     <div class="rolar"><div id="lista-turnos"></div></div></div>
   <div class="card"><h3>Setores e funções</h3>
     <div class="linha"><button class="btn mini" onclick="novoSetor()">+ Setor</button>
-      <button class="btn mini sec" onclick="juntarSetores()" title="Para setores que dividem o mesmo time de pessoas, como Padaria, Confeitaria e Copa">Juntar setores em grupo com postos</button></div>
+      <button class="btn mini sec" onclick="juntarSetores()" title="Para setores que dividem o mesmo time de pessoas, como Padaria, Confeitaria e Copa">Juntar setores em grupo com postos</button>
+      <button class="btn mini sec" onclick="criarSetorFolg()" title="Folguistas cobrem as folgas de outros setores — o gerador os encaixa nos furos">Folguistas</button></div>
     <div id="lista-setores"></div></div>
   <div class="card"><h3>Feriados <span class="tag">calculados automaticamente</span></h3>
     <div class="grade g3" style="margin-bottom:12px">
@@ -1321,7 +1322,7 @@ function migrar(o){
 
   /* cada migração isolada: uma falha não leva o resto junto */
   try{o.cfg=Object.assign({},PADRAO.cfg,o.cfg||{});}catch(e){}
-  try{o.postoMes=o.postoMes||{};o.postoMan=o.postoMan||{};}catch(e){}
+  try{o.postoMes=o.postoMes||{};o.postoMan=o.postoMan||{};o.cobreMes=o.cobreMes||{};o.cobreMan=o.cobreMan||{};}catch(e){}
   try{o.faltas=o.faltas||{};o.manuais=o.manuais||{};o.escalaMes=o.escalaMes||{};o.demanda=o.demanda||{};
     if(!o.ponte||typeof o.ponte!=='object')o.ponte={};
     ['afastamentos','feriados','modelos','historico','ajustesBanco'].forEach(k=>{if(!Array.isArray(o[k]))o[k]=[];});
@@ -2406,7 +2407,7 @@ function getDem(s,w,t){return D.demanda?.[s]?.[w]?.[t]??0;}
 function setDem(s,w,t,v){
   D.demanda[s]=D.demanda[s]||{};D.demanda[s][w]=D.demanda[s][w]||{};
   D.demanda[s][w][t]=Math.max(0,+v||0);salvar();renderTudo();}
-function escalados(s,d,t){return EQ().filter(c=>c.setorId===s&&c.contaCob!==false&&getE(c.id,d)===t&&!faltou(c.id,d)).length;}
+function escalados(s,d,t){return EQ().filter(c=>c.setorId===s&&c.contaCob!==false&&getE(c.id,d)===t&&!faltou(c.id,d)).length+folgCobrindo(s,d,t);}
 /* num feriado, a necessidade do dia pode seguir a de domingo */
 function demDoDia(sid,d,tid){
   if(D.cfg.feriadoComoDomingo&&feriadoNoDia(d)&&feriadoNoDia(d).tipo!=='facultativo')
@@ -2423,6 +2424,7 @@ function gerar(indices){
   if(barrarProtegido(mesAtivo))return;
   const sems=semanas();
   D.setores.forEach(S=>{
+    if(S.folguistas)return; /* folguistas entram no fim, nos furos (alocarFolguistas) */
     /* quem tem escala fixa recebe o próprio padrão e sai do rodízio */
     EQ().filter(c=>c.setorId===S.id&&!noRodizio(c)).forEach(c=>{
       for(let d=1;d<=nDias();d++){
@@ -2513,9 +2515,11 @@ function gerar(indices){
   });
   corrigirInterjornada();
   corrigirSequencias();
-  D.setores.forEach(st=>otimizarSetor(st.id));
+  D.setores.forEach(st=>{if(!st.folguistas)otimizarSetor(st.id);});
   corrigirInterjornada();
   corrigirSequencias();
+  /* folguistas: depois dos setores montados, tapam os furos que sobraram */
+  alocarFolguistas((indices||[]).flatMap(i=>(sems[i]||[]).filter(Boolean)));
   /* grupos com postos: depois de saber quem trabalha, distribui onde cada um fica */
   const diasG=(indices||[]).flatMap(i=>(sems[i]||[]).filter(Boolean));
   D.setores.filter(s=>ehGrupo(s.id)).forEach(s=>distribuirPostos(s.id,diasG));
@@ -2872,6 +2876,190 @@ function blocoPostosAjustes(s){
 }
 
 function postoQualquer(pid){for(const s of D.setores){const p=(s.postos||[]).find(x=>x.id===pid);if(p)return p;}return null;}
+/* ===================== FOLGUISTAS =====================
+   Pedido de 15/12/2026: para migrar para a 5x2 a casa vai usar folguistas —
+   gente que não é de um setor só e cobre as folgas dos outros. Funciona assim:
+     · um setor marcado folguistas:true guarda os folguistas (gente real ou
+       "vaga a contratar", para medir quantos fazem falta);
+     · cada setor comum tem a caixa "usar folguista" (s.usaFolguista);
+     · cada folguista diz quais setores cobre (c.cobreOk; vazio = todos);
+     · o gerador monta os setores como sempre e, no fim, encaixa os folguistas
+       nos furos de cobertura dos setores que usam folguista — respeitando as
+       regras do próprio folguista: 2 folgas por semana, domingo e sequência;
+     · D.cobreMes[ym][cid][d] = id do setor coberto naquele dia;
+       D.cobreMan marca o que foi escolhido à mão.
+   A cobertura do app inteiro passa por escalados(): ela agora conta o
+   folguista no setor que ele está cobrindo. */
+const ehSetorFolg=sid=>!!setorDe(sid).folguistas;
+const ehFolguista=c=>!!c&&ehSetorFolg(c.setorId);
+const setoresComFolg=()=>D.setores.filter(s=>s.usaFolguista&&!s.folguistas);
+function cobrePode(c,sid){const l=c.cobreOk;return (!l||!l.length||l.includes(sid))&&!!setorDe(sid).usaFolguista;}
+const siglaSetor=s=>(s.sigla||s.nome.trim().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z]/g,'').slice(0,3)).toUpperCase();
+function getCobreEm(ym,cid,d){return D.cobreMes?.[ym]?.[cid]?.[d]||'';}
+function setCobreEm(ym,cid,d,sid,man){
+  if(barrarProtegido(ym))return false;
+  D.cobreMes=D.cobreMes||{}; D.cobreMan=D.cobreMan||{};
+  D.cobreMes[ym]=D.cobreMes[ym]||{}; D.cobreMes[ym][cid]=D.cobreMes[ym][cid]||{};
+  if(sid)D.cobreMes[ym][cid][d]=sid; else delete D.cobreMes[ym][cid][d];
+  D.cobreMan[ym]=D.cobreMan[ym]||{};
+  if(man)D.cobreMan[ym][cid+'-'+d]=true; else delete D.cobreMan[ym][cid+'-'+d];
+  return true;
+}
+const cobreMan=(ym,cid,d)=>!!D.cobreMan?.[ym]?.[cid+'-'+d];
+/* setor que o folguista cobre no dia (só em dia de trabalho) */
+function cobreNoDia(cid,d){
+  const c=colabDe(cid); if(!ehFolguista(c))return '';
+  if(!ehTurno(getE(cid,d)))return '';
+  const sid=getCobreEm(mesAtivo,cid,d);
+  return sid&&D.setores.some(s=>s.id===sid)?sid:'';
+}
+/* quantos folguistas cobrem o setor s, no dia d, no turno t */
+function folgCobrindo(s,d,t){
+  if(!setorDe(s).usaFolguista)return 0;
+  let n=0; EQ().forEach(c=>{if(ehFolguista(c)&&getE(c.id,d)===t&&!faltou(c.id,d)&&cobreNoDia(c.id,d)===s)n++;});
+  return n;
+}
+/* vaga "FOLGUISTA 2 (a contratar)" vira F2; gente de verdade, o primeiro nome */
+const apelidoFolg=c=>{const m=/^FOLGUISTA\s+(\d+)/i.exec(c.nome);return m?'F'+m[1]:c.nome.split(' ')[0].slice(0,6);};
+function folguistasNoSetorDia(s,d){return EQ().filter(c=>ehFolguista(c)&&cobreNoDia(c.id,d)===s&&!faltou(c.id,d));}
+/* o maior furo que o folguista c pode tapar no dia d: {sid,tid,def} */
+const _min=h=>{const[a,b]=String(h||'0:0').split(':').map(Number);return a*60+(b||0);};
+function _fimAbs(t){const i=_min(t.inicio),f=_min(t.fim);return f<=i?f+1440:f;}
+/* o turno tid no dia d respeita 11h de descanso com o dia anterior e o seguinte? */
+function descansoOk(cid,d,tid){
+  const t=turnoDe(tid); if(!t)return false;
+  const a=d>1?turnoDe(getE(cid,d-1)):null, b=d<nDias()?turnoDe(getE(cid,d+1)):null;
+  if(a&&(1440+_min(t.inicio))-_fimAbs(a)<660)return false;
+  if(b&&(1440+_min(b.inicio))-_fimAbs(t)<660)return false;
+  return true;
+}
+function melhorFuro(c,d){
+  let best=null;
+  setoresComFolg().forEach(s=>{ if(!cobrePode(c,s.id))return;
+    turnosDoSetor(s.id).forEach(t=>{ if(c.turnosOk&&c.turnosOk.length&&!c.turnosOk.includes(t.id))return;
+      if(!descansoOk(c.id,d,t.id))return;
+      const def=demDoDia(s.id,d,t.id)-escalados(s.id,d,t.id);
+      if(!best||def>best.def)best={sid:s.id,tid:t.id,def};});});
+  return best;
+}
+/* encaixe automático, depois que os setores estão montados */
+function alocarFolguistas(dias){
+  if(barrarProtegido(mesAtivo))return;
+  const folgs=EQ().filter(c=>ehFolguista(c)&&noRodizio(c));
+  if(!folgs.length||!setoresComFolg().length)return;
+  const fmin=D.cfg.folgasMin||2, mx=D.cfg.maxConsec||5;
+  const mexe=d=>dias.includes(d);
+  folgs.forEach(c=>{
+    /* limpa o que o gerador pode refazer */
+    for(let d=1;d<=nDias();d++){ if(!mexe(d)||ehMan(c.id,d)||afastadoNoDia(c.id,d))continue;
+      setE(c.id,d,'F',false); if(!cobreMan(mesAtivo,c.id,d))setCobreEm(mesAtivo,c.id,d,'',false); }
+    let domSeguidos=domSegEntrada(c.id)||0;
+    semanas().forEach(sem=>{
+      const ds=sem.filter(Boolean); if(!ds.length)return;
+      /* quantos dias trabalha nesta semana: semana cheia = 7 − folgas; semana
+         partida na virada do mês = proporcional */
+      const nTrab=Math.max(0,ds.length-Math.round(fmin*ds.length/7));
+      const livres=ds.filter(d=>mexe(d)&&!ehMan(c.id,d)&&!afastadoNoDia(c.id,d));
+      let ja=ds.filter(d=>!livres.includes(d)&&ehTurno(getE(c.id,d))).length;
+      const dom=ds.find(d=>dsem(d)===6);
+      const proibeDom=dom&&livres.includes(dom)&&domSeguidos>=limDom(c);
+      /* escolhe os dias de maior furo; empate vai para o fim de semana */
+      const ordem=livres.filter(d=>!(proibeDom&&d===dom)).map(d=>({d,f:melhorFuro(c,d)}))
+        .sort((a,b)=>(b.f?.def??-9)-(a.f?.def??-9)||dsem(b.d)-dsem(a.d));
+      for(const o of ordem){
+        if(ja>=nTrab)break;
+        const f=melhorFuro(c,o.d); if(!f)continue;
+        setE(c.id,o.d,f.tid,false); if(!cobreMan(mesAtivo,c.id,o.d))setCobreEm(mesAtivo,c.id,o.d,f.sid,false); ja++;
+      }
+      if(dom)domSeguidos=ehTurno(getE(c.id,dom))?domSeguidos+1:0;
+    });
+    /* sequência acima do máximo: tira o dia de menor furo */
+    let guarda=0;
+    while(maiorSeq(c.id)>mx&&guarda++<15){
+      let at=0,seq=[],alvo=null;
+      for(let d=1;d<=nDias();d++){ if(ehTurno(getE(c.id,d))){at++;seq.push(d);if(at>mx){alvo=seq.slice();break;}} else{at=0;seq=[];} }
+      if(!alvo)break;
+      const cand=alvo.filter(d=>mexe(d)&&!ehMan(c.id,d));
+      if(!cand.length)break;
+      const sai=cand.map(d=>{const s=getCobreEm(mesAtivo,c.id,d);const t=getE(c.id,d);
+          return {d,def:s?demDoDia(s,d,t)-escalados(s,d,t)+1:-9};}).sort((a,b)=>a.def-b.def)[0].d;
+      setE(c.id,sai,'F',false); setCobreEm(mesAtivo,c.id,sai,'',false);
+    }
+  });
+}
+/* furos que sobram nos setores que usam folguista (para saber se falta folguista) */
+function furosComFolg(){
+  let n=0; setoresComFolg().forEach(s=>{for(let d=1;d<=nDias();d++)turnosDoSetor(s.id).forEach(t=>{
+    const f=demDoDia(s.id,d,t.id)-escalados(s.id,d,t.id); if(f>0)n+=f;});}); return n;
+}
+function badgeFolg(cid,d){
+  const c=colabDe(cid); if(!ehFolguista(c)||!ehTurno(getE(cid,d)))return '';
+  const sid=cobreNoDia(cid,d); if(!sid)return '<i class="pst sem" title="sem setor">?</i>';
+  const s=setorDe(sid); return `<i class="pst" style="background:${s.cor}">${esc(siglaSetor(s))}</i>`;
+}
+const nomeCobre=(cid,d)=>{const sid=cobreNoDia(cid,d);return sid?' · cobrindo '+setorDe(sid).nome.trim():'';};
+/* linha no pé de cada setor que usa folguista */
+function linhaFolgSetor(st,n,ativos,hojeD){
+  if(!st.usaFolguista||st.folguistas)return '';
+  let h=`<tr class="pst-linha"><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:3px 8px"><b>Folguista</b> <span style="font-size:10px;color:var(--fraco)">cobrindo</span></td>`;
+  for(let d=1;d<=n;d++){const q=folguistasNoSetorDia(st.id,d);
+    h+=`<td class="pst-d${dsem(d)===6?' dom':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}" title="${q.length?esc(q.map(c=>c.nome+' ('+turnoDe(getE(c.id,d))?.nome+')').join(', ')):'nenhum folguista neste dia'}">${esc(q.map(apelidoFolg).join('/'))}</td>`;}
+  return h+`<td colspan="4"></td></tr>`;
+}
+function linhaFolgResumo(st,n){
+  if(!st.folguistas)return '';
+  const f=furosComFolg(), nomes=setoresComFolg().map(s=>s.nome.trim()).join(', ');
+  return `<tr class="pst-linha so-tela"><td colspan="${n+5}" style="padding:5px 8px;font-size:11px;text-align:left">
+    ${nomes?`Cobrem: ${esc(nomes)}. `:'<b>Nenhum setor está usando folguista</b> — marque em Ajustes › Setores. '}
+    <span style="color:${f?'var(--terracota)':'var(--verde)'}">${f?`<b>${f}</b> turno(s)-dia ainda descobertos nesses setores neste mês — pode faltar folguista.`:'Sem furos nos setores com folguista.'}</span></td></tr>`;
+}
+/* pincel: "cobrir setor X" */
+function pincelCobre(c,d){
+  const cc=colabDe(c), sid=pincel.slice(3), s=setorDe(sid);
+  if(!ehFolguista(cc))return alert(`${cc?.nome} não é folguista. Os pincéis de setor valem só para quem está no setor de folguistas.`);
+  if(!ehTurno(getE(c,d)))return alert(`${cc.nome} não trabalha no dia ${d}. Escolha primeiro o horário (turno), depois o setor.`);
+  if(!cobrePode(cc,sid)&&!confirm(`${cc.nome} não está marcado para cobrir ${s.nome.trim()}. Colocar mesmo assim?`))return;
+  if(setCobreEm(mesAtivo,c,d,sid,true)){salvar();renderTudo();}
+}
+/* Ajustes */
+function criarSetorFolg(){
+  let s=D.setores.find(x=>x.folguistas);
+  if(!s){s={id:uid(),nome:'Folguistas',cor:'#6b5b95',funcoes:['Folguista'],folguistas:true};D.setores.push(s);}
+  salvar();renderTudo();
+  alert('Setor "Folguistas" pronto.\n\n• Marque "Usar folguista" nos setores que vão receber folguista.\n• Cadastre os folguistas na aba Equipe (setor Folguistas) ou use "+ Vaga de folguista" para simular quantos faltam.\n• Depois gere o mês: o app encaixa os folguistas nos furos.');
+}
+function novaVagaFolg(){
+  const s=D.setores.find(x=>x.folguistas); if(!s)return criarSetorFolg();
+  const n=D.colaboradores.filter(c=>c.setorId===s.id&&/a contratar/i.test(c.nome)).length+1;
+  D.colaboradores.push({id:uid(),nome:`FOLGUISTA ${n} (a contratar)`,setorId:s.id,cargo:'Folguista',turnoId:D.turnos[0].id,
+    jornada:D.cfg.jornada,sexo:'',turnosOk:D.turnos.map(t=>t.id),folgaFixa:[],regime:'rodizio',contaCob:true,
+    fixa:{0:'F',1:'F',2:'F',3:'F',4:'F',5:'F',6:'F'}});
+  salvar();renderTudo();
+}
+function alternarUsaFolg(sid){const s=setorDe(sid);s.usaFolguista=!s.usaFolguista;salvar();renderTudo();}
+function editCobreOk(cid,sid){
+  const c=colabDe(cid); if(!c)return;
+  const todos=setoresComFolg().map(s=>s.id);
+  let l=(c.cobreOk&&c.cobreOk.length)?c.cobreOk.slice():todos.slice();
+  l=l.includes(sid)?l.filter(x=>x!==sid):l.concat(sid);
+  if(!l.length)return alert(`${c.nome} precisa cobrir pelo menos um setor.`);
+  c.cobreOk=l; salvar();renderTudo();
+}
+function blocoFolgAjustes(s){
+  if(s.folguistas){
+    const time=(D.colaboradores||[]).filter(c=>c.setorId===s.id&&c.naEscala!==false), ss=setoresComFolg();
+    return `<div style="margin-top:9px;border-top:1px dashed var(--borda);padding-top:9px">
+      <div style="font-size:12px;color:var(--fraco);margin-bottom:8px">Setor especial: quem está aqui cobre folgas nos setores marcados com "usar folguista".
+        <button class="btn sec mini" onclick="novaVagaFolg()">+ Vaga de folguista (a contratar)</button></div>
+      ${ss.length?`<div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco);margin-bottom:6px">Quem cobre qual setor</div>
+      <table style="font-size:12px;border-collapse:collapse;width:auto"><tr><th style="text-align:left;padding:2px 8px">Folguista</th>${ss.map(x=>`<th style="padding:2px 8px">${esc(x.nome.trim())}</th>`).join('')}</tr>
+      ${time.map(c=>`<tr><td style="padding:2px 8px">${esc(c.nome)}</td>${ss.map(x=>`<td style="text-align:center"><input type="checkbox" ${cobrePode(c,x.id)?'checked':''} onchange="editCobreOk('${c.id}','${x.id}')"></td>`).join('')}</tr>`).join('')||`<tr><td style="padding:2px 8px;color:var(--fraco)">nenhum folguista ainda</td></tr>`}</table>`
+      :'<div style="font-size:12px;color:var(--terracota)">Nenhum setor marcado para usar folguista ainda.</div>'}</div>`;
+  }
+  if(!D.setores.some(x=>x.folguistas))return '';
+  return `<label style="display:flex;gap:7px;align-items:center;margin-top:8px;font-size:13px;text-transform:none;letter-spacing:0;color:inherit">
+    <input type="checkbox" ${s.usaFolguista?'checked':''} onchange="alternarUsaFolg('${s.id}')"> Usar folguista neste setor</label>`;
+}
 function gerarMes(){
   if(!EQ().length)return alert('Cadastre a equipe primeiro.');
   const n=Object.keys(D.manuais[mesAtivo]||{}).length;
@@ -5451,6 +5639,7 @@ function clicarCel(c,d){
   const af=afastadoNoDia(c,d);
   if(af)return alert(`${colabDe(c)?.nome} está em ${TIPOS_AF[af.tipo].nome} de ${brData(af.ini)} a ${brData(af.fim)}.\n\nPara mudar, edite o período na aba Equipe.`);
   if(/^P[OD]:/.test(pincel))return pincelPosto(c,d);
+  if(/^FS:/.test(pincel))return pincelCobre(c,d);
   if(pincel==='CICLO'){
     const o=['F',...D.turnos.map(t=>t.id),'FER'];
     setE(c,d,o[(o.indexOf(getE(c,d))+1)%o.length],true);
@@ -5558,6 +5747,7 @@ function armarArrasto(bolha){
 addEventListener('resize',()=>{if(posPincel()==='bolha')aplicarPosBolha();});
 /* código curto de cada pincel, para caber no botão redondo */
 function curtoPincel(v){
+  if(/^FS:/.test(v)){const s=D.setores.find(x=>x.id===v.slice(3));return s?siglaSetor(s):'?';}
   if(/^P[OD]:/.test(v)){const p=postoQualquer(v.slice(3));return (v[1]==='D'?'›':'')+(p?p.sigla:'?');}
   if(v==='CICLO')return '↻';
   if(v==='LIMPAR')return '↺';
@@ -5574,6 +5764,7 @@ const ICONE_PINCEL=`<svg viewBox="0 0 24 24" aria-hidden="true">
 </svg>`;
 /* cor do selo, para ele mostrar o estado e não só a letra */
 function corPincel(){
+  if(/^FS:/.test(pincel)){const s=D.setores.find(x=>x.id===pincel.slice(3));return {bg:s?.cor||'#888',tx:'#fff'};}
   if(/^P[OD]:/.test(pincel)){const p=postoQualquer(pincel.slice(3));return pincel[1]==='D'?{bg:'#fff',tx:p?.cor||'var(--azul)'}:{bg:p?.cor||'#888',tx:'#fff'};}
   if(pincel==='F')return {bg:'#e8edf1',tx:'#4a5b68'};
   if(pincel==='FER')return {bg:'#d9a13b',tx:'#fff'};
@@ -5583,6 +5774,7 @@ function corPincel(){
 }
 /* rótulo curto do estado escolhido, para caber na bolinha */
 function rotPincel(){
+  if(/^FS:/.test(pincel))return curtoPincel(pincel);
   if(/^P[OD]:/.test(pincel))return curtoPincel(pincel);
   if(pincel==='CICLO')return '↻';
   if(pincel==='LIMPAR')return '↺';
@@ -5613,6 +5805,8 @@ function renderPincel(){
       vis.forEach(st=>postosDe(st.id).forEach(p=>{if(!vistos.has(p.id)){vistos.add(p.id);ps.push(p);}}));
       return ps.map(p=>b('PO:'+p.id,esc(p.sigla)+' · posto '+esc(p.nome),`background:${p.cor}22;color:${p.cor};border-color:${p.cor}55`,`background:${p.cor};color:#fff`)
         +b('PD:'+p.id,'›'+esc(p.sigla)+' · dia dividido: termina em '+esc(p.nome),`background:#fff;color:${p.cor};border-color:${p.cor}`,`background:#fff;color:${p.cor};outline:2px dashed ${p.cor};outline-offset:-5px`)).join('').replace(/class="pb /g,'class="pb pb2 ');})()
+    +(()=>{const fs=setoresVis().find(s=>s.folguistas&&timeDe(s.id).length); if(!fs)return '';
+      return setoresComFolg().map(s=>b('FS:'+s.id,esc(siglaSetor(s))+' · folguista cobre '+esc(s.nome.trim()),`background:${s.cor}22;color:${s.cor};border-color:${s.cor}55`,`background:${s.cor};color:#fff;font-size:10px`)).join('').replace(/class="pb /g,'class="pb pb2 ');})()
     +'<span style="font-size:11px;color:var(--fraco);margin-left:4px">Escolha um estado e clique nas células. "Soltar do manual" devolve a célula ao gerador.</span>'
     +(pos==='bolha'
       ? '</div><button class="bolha" title="Pincel atual: '+esc(rotPincel())
@@ -5832,8 +6026,8 @@ function renderGrade(){
           ${mvPara.has(d)?`title="${mvPara.get(d).de!=null?`Dia sugerido para a folga, que sai do dia ${mvPara.get(d).de}`:'Dia sugerido para uma folga a mais'} — fecha a semana ${esc(mvPara.get(d).semana)}."`
             :semRuim.has(d)?`title="Semana abaixo do mínimo de ${fmin} folgas."`:''}>
           <button class="${cls}${ehMan(c.id,d)?' man':''}" style="${fal?'':estCel(v)}"
-            title="${esc(c.nome)} · dia ${d} (${DIAS[dsem(d)]}) · ${esc(nm)}${esc(nomePostos(c.id,d))}${ehMan(c.id,d)?' · ajuste manual':''}"
-            onclick="clicarCel('${c.id}',${d})">${fal?'!':rotCel(v)}${fal?'':badgePosto(c.id,d)}</button></td>`;
+            title="${esc(c.nome)} · dia ${d} (${DIAS[dsem(d)]}) · ${esc(nm)}${esc(nomePostos(c.id,d))}${esc(nomeCobre(c.id,d))}${ehMan(c.id,d)?' · ajuste manual':''}"
+            onclick="clicarCel('${c.id}',${d})">${fal?'!':rotCel(v)}${fal?'':badgePosto(c.id,d)+badgeFolg(c.id,d)}</button></td>`;
       }
       h+=`<td style="text-align:center"><b>${horasMes(c.id)}h</b></td>
           <td class="placar" style="text-align:center" title="${esc(c.nome)}: ${fg} folga(s) no mês. A semana com menos folgas é a de ${esc(rotPior)}, com ${piorSem===null?'—':piorSem} — o mínimo é ${fmin} por semana.${semRuim.size?' A semana irregular está marcada na linha, e o dia sugerido para a folga vem tracejado dentro dela.':''}">
@@ -5849,7 +6043,7 @@ function renderGrade(){
             <b class="${ds>lim?'ruim':'ok'}">${ds}</b><br><span style="font-size:9px;color:var(--fraco)">máx ${lim}</span>
             ${vem?`<br><span style="font-size:8px;color:var(--fraco)">vem ${esc(rotMesDe(mesAnterior(mesAtivo)).split(' ')[0].slice(0,3).toLowerCase())} +${vem}</span>`:''}</td></tr>`;
     });
-    h+=linhasPostos(st,n,ativos,hojeD);
+    h+=linhasPostos(st,n,ativos,hojeD)+linhaFolgSetor(st,n,ativos,hojeD)+linhaFolgResumo(st,n);
   });
   el.className=(D.cfg.gradeTam==='grande'?'g-g':D.cfg.gradeTam==='medio'?'g-m':'')
               +(coresFortes()?' cor-forte':'')
@@ -6342,7 +6536,9 @@ function renderCartoes(){
         else{ cl='sv'; nv++; dica='Sem escala — dia ainda não montado'; }
         if(dsem(d)===6)cl+=' dom';
         const sgp=(cl==='t'&&ehGrupo(c.setorId))?postosNoDia(c.id,d):[];
-        cel+=`<div class="d ${cl}${sgp.length?' cp':''}" title="${esc(DC[dsem(d)])} ${d} · ${esc(dica)}">${d}${sgp.length?`<small>${esc(siglaPostos(c.setorId,sgp))}</small>`:''}</div>`;
+        const sfo=(cl==='t'&&ehFolguista(c))?cobreNoDia(c.id,d):'';
+        const sml=sgp.length?siglaPostos(c.setorId,sgp):(sfo?siglaSetor(setorDe(sfo)):'');
+        cel+=`<div class="d ${cl}${sml?' cp':''}" title="${esc(DC[dsem(d)])} ${d} · ${esc(dica)}${esc(nomeCobre(c.id,d))}">${d}${sml?`<small>${esc(sml)}</small>`:''}</div>`;
       }
       return `<div class="pes"><h4>${esc(c.nome)}</h4>
       <div class="fn">${esc(c.cargo)||'—'} · ${nv===n?'<b>sem escala neste mês</b>':`<b>${nt}</b> trabalha · <b>${nf}</b> folga${na?' · '+na+' afast.':''}${nv?' · <b>'+nv+'</b> sem escala':''}`}</div>
@@ -7964,7 +8160,7 @@ function renderAjustes(){
         ${(s.funcoes||[]).map((f,j)=>`<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600;background:var(--azul-suave);color:var(--azul)">${esc(f)}
           <button onclick="delFun('${s.id}',${j})" style="border:none;background:none;cursor:pointer;color:var(--fraco);font-weight:700;padding:0">×</button></span>`).join('')
         ||'<span style="font-size:12px;color:var(--fraco)">nenhuma</span>'}
-        <button class="btn sec mini" onclick="addFun('${s.id}')">+ Função</button></div>${blocoPostosAjustes(s)}</div>`).join('');
+        <button class="btn sec mini" onclick="addFun('${s.id}')">+ Função</button></div>${blocoPostosAjustes(s)}${blocoFolgAjustes(s)}</div>`).join('');
 }
 
 /* ============ cópias automáticas ============ */
