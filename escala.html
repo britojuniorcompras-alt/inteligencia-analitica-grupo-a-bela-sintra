@@ -1071,6 +1071,8 @@ body.modo-mao #pincel{opacity:.3;pointer-events:none;filter:grayscale(1)}
   <h2>Cobertura</h2>
   <p class="sub">Quantas pessoas cada turno precisa, por dia da semana. É a régua contra a qual tudo no app é medido.</p>
   <div id="diag"></div>
+  <div class="linha" style="margin-bottom:10px"><button class="btn" onclick="cobTodosPelaEscala()">Preencher todos os setores pela escala pronta</button>
+    <span style="font-size:12px;color:var(--fraco);align-self:center">Usa o valor típico de cada dia e turno da escala já montada (de janeiro de 2027 em diante). Mostra o que muda antes de aplicar.</span></div>
   <div id="blocos-dem"></div>
 </section>
 
@@ -2484,9 +2486,10 @@ function maiorSeq(c){let at=seqEntrada(c),mx=0;
   return mx;}
 function fdsTrab(c){let n=0;for(let d=1;d<=nDias();d++){const w=dsem(d);if((w===5||w===6)&&trabalha(c,d))n++;}return n;}
 function getDem(s,w,t){return D.demanda?.[s]?.[w]?.[t]??0;}
+function _semAuto(sid){const s=setorDe(sid);if(s&&s.cobAuto)delete s.cobAuto;}
 function setDem(s,w,t,v){
   D.demanda[s]=D.demanda[s]||{};D.demanda[s][w]=D.demanda[s][w]||{};
-  D.demanda[s][w][t]=Math.max(0,+v||0);salvar();renderTudo();}
+  D.demanda[s][w][t]=Math.max(0,+v||0);_semAuto(s);salvar();renderTudo();}
 function escalados(s,d,t){return EQ().filter(c=>c.setorId===s&&c.contaCob!==false&&getE(c.id,d)===t&&!faltou(c.id,d)).length+folgCobrindo(s,d,t);}
 /* num feriado, a necessidade do dia pode seguir a de domingo */
 function demDoDia(sid,d,tid){
@@ -7850,7 +7853,9 @@ const mediana=a=>{
 /* Para cada dia da semana e turno: quantos do piso estavam escalados nos dias
    já montados. Dias em branco não entram — um mês pela metade não é régua. */
 function lerDaEscala(sid){
-  const meses=mesesComEscalaSetor(sid), turnos=turnosDoSetor(sid);
+  /* 16/12: só a partir do início da escala nova (jan/2027) — dezembro não é base */
+  const piso=mesInicio()||'2027-01';
+  const meses=mesesComEscalaSetor(sid).filter(m=>m.ym>=piso), turnos=turnosDoSetor(sid);
   const time=EQ().filter(c=>c.setorId===sid&&c.contaCob!==false);
   const amostras={};
   turnos.forEach(t=>{for(let w=0;w<7;w++)amostras[w+'|'+t.id]=[];});
@@ -7888,6 +7893,48 @@ function lerDaEscala(sid){
   return {sid,meses,turnos,prop,diasLidos,time:time.length};
 }
 
+/* Cobertura automática (16/12): setor com a necessidade toda em zero e com
+   escala montada recebe sozinho a mediana da escala pronta. Nunca mexe em
+   setor que já tem algum número digitado, nem no setor de folguistas. */
+function autoCobertura(){
+  let mudou=false;
+  D.setores.forEach(s=>{
+    if(s.folguistas)return;
+    const ts=turnosDoSetor(s.id); let soma=0;
+    for(let w=0;w<7;w++)ts.forEach(t=>soma+=getDem(s.id,w,t.id));
+    if(soma)return;
+    const L=lerDaEscala(s.id);
+    if(L.diasLidos<7)return;
+    let tot=0; D.demanda[s.id]=D.demanda[s.id]||{};
+    ts.forEach(t=>{for(let w=0;w<7;w++){const p=L.prop[w+'|'+t.id];
+      D.demanda[s.id][w]=D.demanda[s.id][w]||{}; D.demanda[s.id][w][t.id]=p.med; tot+=p.med;}});
+    if(!tot)return;
+    s.cobAuto={em:hojeISO(),meses:L.meses.map(m=>m.ym),dias:L.diasLidos};
+    logar(`Cobertura de ${s.nome.trim()} preenchida pela escala pronta (${L.meses.map(m=>rotMesDe(m.ym)).join(', ')})`);
+    mudou=true;
+  });
+  if(mudou)salvar();
+}
+/* 16/12: botão único — todos os setores com escala montada recebem a mediana da escala pronta */
+function cobTodosPelaEscala(){
+  const plano=[];
+  D.setores.forEach(s=>{
+    if(s.folguistas)return;
+    const L=lerDaEscala(s.id); if(L.diasLidos<7)return;
+    const mud=[];
+    L.turnos.forEach(t=>{for(let w=0;w<7;w++){const p=L.prop[w+'|'+t.id]; if(p.n&&p.med!==p.atual)mud.push({w,t,de:p.atual,para:p.med});}});
+    if(mud.length)plano.push({s,L,mud});
+  });
+  if(!plano.length)return alert('Nada a mudar: a necessidade de todos os setores com escala montada já está igual ao que a escala mostra (ou ainda não há escala montada de janeiro em diante).');
+  const txt=plano.map(x=>`• ${x.s.nome.trim()} (${x.L.diasLidos} dias lidos): ${x.mud.length} valor(es) mudam — ex.: ${x.mud.slice(0,3).map(m=>`${DC[m.w]} ${m.t.nome} ${m.de}→${m.para}`).join('; ')}`).join('\n');
+  if(!confirm(`Preencher a cobertura pela escala pronta nestes setores?\n\n${txt}\n\nIsto troca a régua do app nesses setores (furos, sugestões e o gerador passam a medir por estes números). Setores sem escala montada não mudam.`))return;
+  plano.forEach(x=>{D.demanda[x.s.id]=D.demanda[x.s.id]||{};
+    x.mud.forEach(m=>{D.demanda[x.s.id][m.w]=D.demanda[x.s.id][m.w]||{};D.demanda[x.s.id][m.w][m.t.id]=m.para;});
+    x.s.cobAuto={em:hojeISO(),meses:x.L.meses.map(m=>m.ym),dias:x.L.diasLidos};});
+  logar(`Cobertura preenchida pela escala pronta em ${plano.length} setor(es): ${plano.map(x=>x.s.nome.trim()).join(', ')}`);
+  PREVIA_COB=null; salvar(); renderTudo();
+  alert(`Pronto: ${plano.length} setor(es) atualizado(s).`);
+}
 let PREVIA_COB=null;
 function previaCobertura(sid){
   PREVIA_COB = (PREVIA_COB&&PREVIA_COB.sid===sid) ? null : lerDaEscala(sid);
@@ -7979,7 +8026,8 @@ function renderDem(){
     const cap=D.colaboradores.filter(c=>c.setorId===s.id).reduce((a,c)=>a+Math.min(c.jornada||D.cfg.jornada,D.cfg.jornada),0);
     const dif=tot-cap;
     h+=`</tbody></table></div><p style="margin-top:9px;font-size:13px">Necessidade <b>${h1(tot)}h/semana</b> · capacidade da equipe <b>${h1(cap)}h</b> ·
-      <b class="${dif<=0.5?'ok':(dif<D.cfg.jornada?'alerta':'ruim')}">${dif<=0.5?'cabe na equipe atual':'faltam '+h1(dif)+'h ('+h1(dif/D.cfg.jornada)+' pessoa)'}</b></p></div>`;
+      <b class="${dif<=0.5?'ok':(dif<D.cfg.jornada?'alerta':'ruim')}">${dif<=0.5?'cabe na equipe atual':'faltam '+h1(dif)+'h ('+h1(dif/D.cfg.jornada)+' pessoa)'}</b></p>
+      ${s.cobAuto?`<p style="margin-top:6px;font-size:12px;color:var(--azul)">⚙ Preenchida automaticamente em ${brData(s.cobAuto.em)} pela escala pronta de ${s.cobAuto.meses.map(rotMesDe).join(' e ')} (${s.cobAuto.dias} dias, valor típico de cada dia e turno). Confira e ajuste se precisar; "Ler da escala" atualiza depois.</p>`:''}</div>`;
     if(PREVIA_COB&&PREVIA_COB.sid===s.id)h+=blocoPrevia(PREVIA_COB);
     return h;
   }).join('');
@@ -9253,6 +9301,7 @@ function renderTudo(){
   let fid=null,si=null,sf=null;
   try{const a=document.activeElement;if(a&&a.id){fid=a.id;si=a.selectionStart;sf=a.selectionEnd;}}catch(e){}
 
+  try{autoCobertura();}catch(e){console.error('autoCobertura',e);}
   analisar();
   const crit=SUG.filter(x=>x.nivel==='c').length, tot=SUG.length;
   document.getElementById('sino').innerHTML=tot?`${crit?'⚠ '+crit+' crítico(s)':'✓ sem críticos'} · ${tot} aviso(s)`:'✓ tudo certo';
