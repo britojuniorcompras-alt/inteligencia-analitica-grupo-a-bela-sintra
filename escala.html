@@ -588,6 +588,46 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
 #pincel.p-bolha.aberta .bolha svg{transform:rotate(-18deg);transition:transform .2s}
 #pincel.p-bolha .bolha:active{cursor:grabbing}
 #pincel.p-bolha.aberta .bolha{background:var(--terracota)}
+/* aba Horários — espelho (16/12) */
+.espelho{margin-bottom:10px}
+.esp-cab{display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;font-size:12px;color:var(--fraco)}
+.esp-cab b{color:var(--tinta,#1b2a33)}
+.esp-tab{font-size:12px;border-collapse:collapse;width:100%}
+.esp-tab th{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--fraco);text-align:center;padding:4px;border-bottom:1px solid var(--borda)}
+.esp-tab td{text-align:center;padding:3px 4px;border-bottom:1px solid var(--linha)}
+.esp-tab td:first-child,.esp-tab td:nth-child(2){text-align:left;white-space:nowrap}
+.esp-tab tr.esp-off td{color:var(--fraco)}
+.esp-tab tr.esp-prop td{background:#fff6dd}
+.esp-tab tr.esp-sem td{background:var(--azul-suave,#e8f0f5);font-size:11px;font-weight:600;text-align:right}
+.esp-tab tr.esp-sem td:first-child{text-align:left}
+.esp-tab tr.esp-tot td{border-top:2px solid var(--borda);font-size:12px;padding-top:6px}
+.esp-falta{color:var(--terracota);font-weight:700}
+.esp-nota{font-size:10px;color:var(--fraco);margin:6px 0 0}
+.esp-ass{display:flex;justify-content:space-around;gap:30px;margin-top:34px;font-size:11px;text-align:center}
+#esp-imp{display:none}
+@media print{
+  body.imp-espelho>*:not(#esp-imp){display:none!important}
+  body.imp-espelho #esp-imp{display:block!important}
+  body.imp-espelho .espelho{page-break-after:always;break-after:page}
+  body.imp-espelho .espelho:last-child{page-break-after:auto;break-after:auto}
+  @page{size:A4 portrait;margin:9mm 10mm}
+  body.imp-espelho{font-size:8pt}
+  body.imp-espelho .espelho{margin:0}
+  body.imp-espelho .esp-cab{margin-bottom:4px;font-size:8pt}
+  body.imp-espelho .esp-cab b{font-size:10pt}
+  body.imp-espelho .esp-tab{font-size:7.6pt;line-height:1.12}
+  body.imp-espelho .esp-tab th{font-size:6.5pt;padding:1px 2px}
+  body.imp-espelho .esp-tab td{padding:.6px 3px}
+  body.imp-espelho .esp-tab tr.esp-sem td{font-size:7pt;padding:.6px 3px}
+  body.imp-espelho .esp-tab tr.esp-sem td br{display:none}
+  body.imp-espelho .esp-tab tr.esp-tot td{font-size:8pt;padding-top:3px}
+  body.imp-espelho .esp-nota{font-size:6.5pt;margin-top:3px}
+  body.imp-espelho .esp-ass{margin-top:16mm;font-size:8pt}
+  body.imp-espelho tr{page-break-inside:avoid;break-inside:avoid}
+  body.imp-espelho .nao-imp{display:none!important}
+  body.imp-espelho .esp-tab tr.esp-prop td{background:#fff6dd!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.imp-espelho .esp-tab tr.esp-sem td{background:#e8f0f5!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 /* mãozinha (16/12) */
 #mao{position:fixed;z-index:61;width:0;height:0}
 #mao .mao-b{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;
@@ -874,6 +914,7 @@ body.modo-mao #pincel{opacity:.3;pointer-events:none;filter:grayscale(1)}
   <button class="tab" data-p="equipe">Equipe</button>
   <button class="tab" data-p="cobertura">Cobertura</button>
   <button class="tab" data-p="fechamento">Fechamento</button>
+  <button class="tab" data-p="horarios">Horários</button>
   <button class="tab" data-p="prazos" id="tab-prazos">Prazos</button>
   <button class="tab" data-p="ajustes">Ajustes</button>
 </div></nav>
@@ -1051,6 +1092,24 @@ body.modo-mao #pincel{opacity:.3;pointer-events:none;filter:grayscale(1)}
   <div class="card"><h3>Banco de horas <span class="tag">acumulado até o mês aberto</span></h3>
     <div class="rolar"><div id="tab-banco"></div></div></div>
   <div class="card nao-imp"><h3>Histórico de alterações</h3><div id="tab-hist"></div></div>
+</section>
+
+<!-- HORÁRIOS (16/12) -->
+<section class="painel" id="p-horarios">
+  <h2>Horários do mês</h2>
+  <p class="sub">Conferência mensal: planejado × saída real anotada pelo RH, saldo de cada um, o espelho dia a dia para comparar com o cartão de ponto, e o fechamento do mês.</p>
+  <div class="linha">
+    <button class="btn sec" onclick="andarMes(-1)">◀</button>
+    <b id="rot-hor" style="align-self:center;min-width:150px;text-align:center"></b>
+    <button class="btn sec" onclick="andarMes(1)">▶</button>
+    <select id="hor-setor" onchange="HOR_SETOR=this.value;HOR_PES=null;renderHorarios()" style="width:auto"></select>
+    <button class="btn sec" onclick="baixarHorarios()">Baixar planilha dia a dia (.csv)</button>
+    <button class="btn sec" onclick="imprimirEspelhos()">Imprimir espelhos</button>
+    <button class="btn" id="hor-fechar" onclick="alternarFechHor()">Fechar horários do mês</button>
+    <span id="hor-st" style="align-self:center"></span>
+  </div>
+  <div class="card"><h3>Quem trabalhou no mês <span class="tag">saldo = horas realizadas − jornada do mês</span></h3><div class="rolar"><div id="hor-lista"></div></div></div>
+  <div class="card" id="hor-espelho-card"><h3>Espelho do mês</h3><div class="rolar"><div id="hor-espelho"></div></div></div>
 </section>
 
 <!-- AJUSTES -->
@@ -1339,7 +1398,7 @@ function migrar(o){
   /* cada migração isolada: uma falha não leva o resto junto */
   try{o.cfg=Object.assign({},PADRAO.cfg,o.cfg||{});}catch(e){}
   try{(o.setores||[]).forEach(s=>{if(s.horarioIndividual===undefined&&/^sal[aã]o/i.test((s.nome||'').trim()))s.horarioIndividual=true;});}catch(e){}
-  try{if(!o.saidas||typeof o.saidas!=='object')o.saidas={};}catch(e){}
+  try{if(!o.saidas||typeof o.saidas!=='object')o.saidas={};if(!o.horFechado||typeof o.horFechado!=='object')o.horFechado={};}catch(e){}
   try{o.postoMes=o.postoMes||{};o.postoMan=o.postoMan||{};o.cobreMes=o.cobreMes||{};o.cobreMan=o.cobreMan||{};}catch(e){}
   try{o.faltas=o.faltas||{};o.manuais=o.manuais||{};o.escalaMes=o.escalaMes||{};o.demanda=o.demanda||{};
     if(!o.ponte||typeof o.ponte!=='object')o.ponte={};
@@ -3201,7 +3260,7 @@ function abrirHorario(cid,aba){
   fecharHorario();
   const c=colabDe(cid); if(!c)return;
   HOR={cid,aba:aba||'mes'};
-  const h=c.horario||{}, n=nDias(), prot=mesProtegido(mesAtivo), od=c.horarioDia?.[mesAtivo]||{};
+  const h=c.horario||{}, n=nDias(), prot=mesProtegido(mesAtivo)||horFechado(mesAtivo), od=c.horarioDia?.[mesAtivo]||{};
   const linMes=d=>{const v=getE(c.id,d), t=turnoDe(v), x=od[d];
     const st=ehAfast(v)?'afastado':v==='F'?'folga':v==='FER'?'férias':t?(t.cod+' '+t.nome):'em branco';
     return `<tr data-d="${d}" ${x?'data-mexeu="1"':''} class="${t?'':'hor-off'}"><td style="padding:3px 8px;white-space:nowrap"><b>${d}</b> <span style="color:var(--fraco)">${DC[dsem(d)]}</span></td>
@@ -3291,7 +3350,7 @@ function salvarHorario(cid){
     if(calcHoras(x)<=0)return alert(`Semana padrão, ${DIAS[w]}: o horário não fecha horas — confira.`);
   }
   /* dias próprios do mês: só o que difere do padrão */
-  const prot=mesProtegido(mesAtivo), dias={};
+  const prot=mesProtegido(mesAtivo)||horFechado(mesAtivo), dias={};
   if(!prot)for(const tr of document.querySelectorAll('#hor-mes tr[data-d]')){
     const d=+tr.dataset.d, x=horLerLinha(tr), pad=o[dsem(d)]||null;
     if(!tr.dataset.mexeu||!x||horMesmo(x,pad))continue;
@@ -3332,6 +3391,7 @@ function difSaidasMes(cid,ym){
   return {horas:h1(t/60), dias:n, min:t};
 }
 function anotarSaida(cid,d,v){
+  if(barrarHorFechado(mesAtivo)){renderSaidas();return;}
   const k=isoDe2(mesAtivo,d); D.saidas=D.saidas||{};
   if(v){D.saidas[k]=D.saidas[k]||{}; D.saidas[k][cid]=v;}
   else if(D.saidas[k]){delete D.saidas[k][cid]; if(!Object.keys(D.saidas[k]).length)delete D.saidas[k];}
@@ -3362,7 +3422,7 @@ function renderSaidas(){
         <td style="text-align:center">${esc(t?.cod||'')} ${esc(t?.nome||'')}</td>
         <td style="text-align:center">${esc(p?.ini||'—')}</td>
         <td style="text-align:center"><b>${esc(p?.fim||'—')}</b></td>
-        <td style="text-align:center"><input type="time" value="${esc(r)}" style="width:110px;padding:4px 6px" onchange="anotarSaida('${c.id}',${d},this.value)"></td>
+        <td style="text-align:center"><input type="time" value="${esc(r)}" ${horFechado(mesAtivo)?'disabled title="Horários do mês fechados pelo RH"':''} style="width:110px;padding:4px 6px" onchange="anotarSaida('${c.id}',${d},this.value)"></td>
         <td style="text-align:center;font-weight:700;color:${m===null?'var(--fraco)':m>0?'#a2321c':m<0?'#b06a00':'var(--verde)'}">${m===null?'—':m===0?'no horário':fmtMin(m)}</td></tr>`;
     });
     h+='</tbody></table>';
@@ -3420,7 +3480,7 @@ function abrirDiaHorario(cid,d){
   fecharDiaHor();
   const c=colabDe(cid); if(!c)return;
   const v=getE(cid,d), t=turnoDe(v), af=afastadoNoDia(cid,d), fal=faltou(cid,d);
-  const ligado=horarioLigado(c), prot=mesProtegido(mesAtivo);
+  const ligado=horarioLigado(c), prot=mesProtegido(mesAtivo)||horFechado(mesAtivo);
   const pad=ligado?horarioPessoa(c,dsem(d)):null, prop=ligado?(c.horarioDia?.[mesAtivo]?.[d]||null):null;
   const atual=prop||pad||(t?{inicio:t.inicio,saida:t.saida||'',volta:t.volta||'',fim:t.fim}:null);
   const k=isoDe2(mesAtivo,d), sr=saidaReal(cid,k);
@@ -3441,15 +3501,15 @@ function abrirDiaHorario(cid,d){
       ${inp('inicio',atual?.inicio,!ligado||prot)}${inp('saida',atual?.saida,!ligado||prot)}${inp('volta',atual?.volta,!ligado||prot)}${inp('fim',atual?.fim,!ligado||prot)}</div>
     <div id="dh-info" style="font-size:12px;margin-top:6px"></div>
     ${!ligado?`<div style="font-size:11px;color:var(--fraco);margin-top:4px">Horário do turno. Para ajustar por dia, ligue "Horário individual por pessoa" no setor (Ajustes).</div>`
-      :prot?`<div style="font-size:11px;color:var(--terracota);margin-top:4px">Mês protegido: o horário só pode ser consultado.</div>`
+      :prot?`<div style="font-size:11px;color:var(--terracota);margin-top:4px">${horFechado(mesAtivo)?'Horários do mês fechados pelo RH':'Mês protegido'}: o horário só pode ser consultado.</div>`
       :`<div style="font-size:11px;color:var(--fraco);margin-top:4px">${prop?'<b style="color:#9a6b00">Horário próprio deste dia.</b> ':''}Padrão da semana: ${pad?esc(txtHorario(pad)):'— (usa o turno)'} ${prop?`<button class="btn sec mini" style="padding:1px 7px;margin-left:4px" onclick="diaHorPadrao()">↺ voltar ao padrão</button>`:''}</div>`}
     <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--borda);display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <span style="font-size:12px"><b>Saída real</b> <span style="color:var(--fraco)">(RH)</span></span>
-      <input type="time" id="dh-saida" value="${esc(sr)}" oninput="diaHorPrevia()" style="width:120px;padding:5px 6px">
+      <input type="time" id="dh-saida" value="${esc(sr)}" ${horFechado(mesAtivo)?'disabled':''} oninput="diaHorPrevia()" style="width:120px;padding:5px 6px">
       <span id="dh-dif" style="font-size:12px;font-weight:700"></span></div>`}
     <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:12px">
       <button class="btn sec mini" onclick="fecharDiaHor();abrirHorario('${cid}')" title="Abrir o horário do mês inteiro">Mês inteiro…</button>
-      ${trab?`<button class="btn" onclick="salvarDiaHor()">Salvar</button>`:''}</div>`;
+      ${trab&&!horFechado(mesAtivo)?`<button class="btn" onclick="salvarDiaHor()">Salvar</button>`:''}</div>`;
   document.body.appendChild(veu); document.body.appendChild(box);
   /* ao lado da célula, sem sair da tela */
   const cel=document.querySelector(`#grade button[onclick="clicarCel('${cid}',${d})"]`);
@@ -3493,6 +3553,7 @@ function diaHorPadrao(){
 }
 function salvarDiaHor(){
   const box=document.getElementById('dia-hor'); if(!box)return;
+  if(barrarHorFechado(mesAtivo))return;
   const cid=box.dataset.cid, d=+box.dataset.d, c=colabDe(cid), ym=mesAtivo, prot=mesProtegido(ym);
   if(horarioLigado(c)&&!prot){
     const x=diaHorLer(), pad=horarioPessoa(c,dsem(d)), t=turnoDe(getE(cid,d));
@@ -3509,6 +3570,144 @@ function salvarDiaHor(){
     else if(D.saidas[k]){delete D.saidas[k][cid]; if(!Object.keys(D.saidas[k]).length)delete D.saidas[k];} }
   logar(`${c.nome}: horário do dia ${brData(isoDe2(ym,d))} conferido pela mãozinha`);
   fecharDiaHor(); salvar(); renderTudo();
+}
+/* ===================== ABA HORÁRIOS =====================
+   Pedido de 16/12/2026: no fim do mês, uma aba de gestão dos horários.
+   Lista de todos (planejado, saídas anotadas, saldo, pendências e avisos),
+   espelho do mês de cada pessoa dia a dia (para o RH conferir com o cartão
+   de ponto e colher assinatura), impressão, planilha e "fechar o mês de
+   horários" — depois de fechado, nem saída nem horário daquele mês mudam.
+     D.horFechado[ym] = {em:'AAAA-MM-DD'} */
+let HOR_SETOR='', HOR_PES=null;
+const horFechado=ym=>!!D.horFechado?.[ym];
+function barrarHorFechado(ym){
+  if(!horFechado(ym))return false;
+  alert(`Os horários de ${rotMesDe(ym)} estão fechados pelo RH (em ${brData(D.horFechado[ym].em)}).\n\nPara mudar, reabra na aba Horários.`);
+  return true;
+}
+/* um dia do espelho */
+function linhaEspelho(c,d){
+  const v=getE(c.id,d), t=turnoDe(v), fal=faltou(c.id,d), af=afastadoNoDia(c.id,d);
+  const trab=trabalha(c.id,d);
+  const hp=trab?(horarioDiaEm(c,mesAtivo,d)||(t?{inicio:t.inicio,saida:t.saida||'',volta:t.volta||'',fim:t.fim}:null)):null;
+  const prop=!!(trab&&c.horarioDia?.[mesAtivo]?.[d]);
+  const k=isoDe2(mesAtivo,d), sr=trab?saidaReal(c.id,k):'', dm=trab&&sr?difSaida(c.id,d,sr):null;
+  const hPlan=trab?horasNoDia(c.id,v,mesAtivo,d):0, hReal=trab?hPlan+(dm||0)/60:0;
+  const esc2=fal?'Falta':af?(TIPOS_AF[af.tipo]?.nome||'Afastado'):v==='F'?'Folga':v==='FER'?'Férias':t?t.nome:'—';
+  return {d,trab,esc:esc2,hp,prop,sr,dm,hPlan,hReal,fal,af};
+}
+function resumoHorMes(c){
+  let dias=0,plan=0,anot=0,difMin=0,sem=[];
+  const L=[]; for(let d=1;d<=nDias();d++){const x=linhaEspelho(c,d);L.push(x);
+    if(x.trab){dias++;plan+=x.hPlan; if(x.sr){anot++; difMin+=x.dm||0;}}}
+  const jor=c.jornada||D.cfg.jornada;
+  const semAlta=[], semBaixa=[];
+  semanas().forEach((sm,i)=>{ if(sm.filter(Boolean).length<7)return; if(!semanaJulgavel(c,sm))return;
+    const h=horasSemCompleta(c.id,sm); if(h>jor+0.05)semAlta.push(i+1); else if(h<jor-0.05)semBaixa.push(i+1); });
+  const interj=falhasInterjornada(c.id).length;
+  const x=dadosFech(c);
+  return {L,dias,plan:h1(plan),anot,difMin,real:h1(plan+difMin/60),prev:x.prev,saldo:h1(plan+difMin/60-x.prev),semAlta,semBaixa,interj,pend:dias-anot};
+}
+function renderHorarios(){
+  const el=document.getElementById('hor-lista'); if(!el)return;
+  const rt=document.getElementById('rot-hor'); if(rt)rt.textContent=rotMes();
+  const fx=document.getElementById('hor-fechar');
+  if(fx){fx.textContent=horFechado(mesAtivo)?'Reabrir horários do mês':'Fechar horários do mês'; fx.className='btn '+(horFechado(mesAtivo)?'sec':'');}
+  const st=document.getElementById('hor-st');
+  if(st){st.innerHTML=horFechado(mesAtivo)?`<span class="tag" style="background:#e3f3e9;color:#2e7d4f">fechado pelo RH em ${brData(D.horFechado[mesAtivo].em)}</span>`:'<span class="tag">aberto</span>';}
+  const sel=document.getElementById('hor-setor');
+  if(sel){sel.innerHTML='<option value="">Todos os setores</option>'+D.setores.filter(s=>(D.colaboradores||[]).some(c=>c.setorId===s.id)).map(s=>`<option value="${s.id}" ${s.id===HOR_SETOR?'selected':''}>${esc(s.nome.trim())}</option>`).join('');}
+  let h=`<table><thead><tr><th style="text-align:left">Colaborador</th><th>Dias<br>trabalhados</th><th>Horas<br>planejadas</th><th>Saídas<br>anotadas</th><th>Diferença<br>das saídas</th><th>Horas<br>realizadas</th><th>Jornada<br>do mês</th><th>Saldo</th><th style="text-align:left">Avisos</th><th></th></tr></thead><tbody>`;
+  let tem=false;
+  D.setores.filter(s=>!HOR_SETOR||s.id===HOR_SETOR).forEach(s=>{
+    const time=ordenarTime(EQ().filter(c=>c.setorId===s.id)); if(!time.length)return; tem=true;
+    h+=`<tr class="sep"><td colspan="10"><span class="ponto" style="background:${s.cor}"></span> ${esc(s.nome)}</td></tr>`;
+    time.forEach(c=>{
+      const r=resumoHorMes(c);
+      const av=[]; if(r.semAlta.length)av.push(`<b style="color:#a2321c">acima de ${c.jornada||D.cfg.jornada}h na semana ${r.semAlta.join(', ')}</b>`);
+      if(r.interj)av.push(`<b style="color:#a2321c">${r.interj} descanso(s) menor(es) que 11h</b>`);
+      if(r.semBaixa.length)av.push(`<span style="color:#b06a00">abaixo da jornada na semana ${r.semBaixa.join(', ')}</span>`);
+      if(r.pend&&r.dias)av.push(`<span style="color:var(--fraco)">${r.pend} dia(s) sem saída anotada</span>`);
+      if(!temHorario(c)&&horarioLigado(c))av.push('<span style="color:var(--terracota)">sem horário individual</span>');
+      const cor=v=>v>0.05?'#a2321c':v<-0.05?'#b06a00':'var(--verde)';
+      h+=`<tr${HOR_PES===c.id?' style="background:var(--azul-suave)"':''}><td><b>${esc(c.nome)}</b><br><span style="font-size:10px;color:var(--fraco)">${esc(c.cargo||'')}</span></td>
+        <td style="text-align:center">${r.dias}</td><td style="text-align:center">${r.plan}h</td>
+        <td style="text-align:center">${r.anot}/${r.dias}</td>
+        <td style="text-align:center;font-weight:700;color:${cor(r.difMin/60)}">${r.anot?(r.difMin===0?'0h00':fmtMin(r.difMin)):'—'}</td>
+        <td style="text-align:center"><b>${r.real}h</b></td><td style="text-align:center">${r.prev}h</td>
+        <td style="text-align:center;font-weight:800;color:${cor(r.saldo)}">${r.saldo>0?'+':''}${r.saldo}h</td>
+        <td style="font-size:11px">${av.join('<br>')||'<span style="color:var(--verde)">ok</span>'}</td>
+        <td style="text-align:right"><button class="btn mini ${HOR_PES===c.id?'':'sec'}" onclick="abrirEspelho('${c.id}')">Espelho</button></td></tr>`;
+    });
+  });
+  el.innerHTML=tem?h+'</tbody></table>':'<p style="font-size:13px;color:var(--fraco)">Ninguém neste filtro.</p>';
+  const es=document.getElementById('hor-espelho');
+  if(es)es.innerHTML=HOR_PES&&colabDe(HOR_PES)?htmlEspelho(colabDe(HOR_PES)):'<p style="font-size:13px;color:var(--fraco)">Clique em "Espelho" numa pessoa para ver o mês dela, dia a dia.</p>';
+}
+function abrirEspelho(cid){HOR_PES=cid;renderHorarios();setTimeout(()=>document.getElementById('hor-espelho-card')?.scrollIntoView({behavior:'smooth',block:'start'}),30);}
+function htmlEspelho(c){
+  const r=resumoHorMes(c), jor=c.jornada||D.cfg.jornada, s=setorDe(c.setorId);
+  const fechado=horFechado(mesAtivo);
+  let h=`<div class="espelho" data-cid="${c.id}">
+    <div class="esp-cab"><div><b style="font-size:15px">${esc(c.nome)}</b><br><span>${esc(c.cargo||'')} · ${esc(s.nome.trim())} · jornada ${jor}h/semana</span></div>
+      <div style="text-align:right"><b>Espelho de horários</b><br><span>${esc(rotMes())}${typeof nomeCasa==='function'&&nomeCasa()?' · '+esc(nomeCasa()):''}</span></div></div>
+    <table class="esp-tab"><thead><tr><th>Dia</th><th>Escala</th><th>Entrada</th><th>Saída desc.</th><th>Volta desc.</th><th>Saída<br>planejada</th><th>Saída<br>real</th><th>Diferença</th><th>Horas</th></tr></thead><tbody>`;
+  let somaSem=0, nSem=0;
+  semanas().forEach((sm,i)=>{
+    const dias=sm.filter(Boolean); if(!dias.length)return;
+    let hs=0;
+    dias.forEach(d=>{const x=r.L[d-1]; hs+=x.hReal;
+      const off=!x.trab;
+      h+=`<tr class="${off?'esp-off':''}${x.prop?' esp-prop':''}${x.trab&&!x.sr&&!fechado?' esp-pend':''}"><td><b>${d}</b> ${DC[dsem(d)]}</td><td>${esc(x.esc)}</td>
+        <td>${x.hp?esc(x.hp.inicio||''):''}</td><td>${x.hp?esc(x.hp.saida||''):''}</td><td>${x.hp?esc(x.hp.volta||''):''}</td>
+        <td><b>${x.hp?esc(x.hp.fim||''):''}</b></td><td>${x.trab?(x.sr?`<b>${esc(x.sr)}</b>`:'<span class="esp-falta">—</span>'):''}</td>
+        <td style="color:${x.dm>0?'#a2321c':x.dm<0?'#b06a00':''};font-weight:700">${x.dm===null?'':x.dm===0?'0h00':fmtMin(x.dm)}</td>
+        <td>${x.trab?h1(x.hReal)+'h':''}</td></tr>`;});
+    const cheia=sm.filter(Boolean).length===7, dif=h1(hs-jor);
+    h+=`<tr class="esp-sem"><td colspan="8">Semana ${i+1} (${dias[0]} a ${dias[dias.length-1]})${cheia?` · jornada ${jor}h`:' · semana partida na virada do mês'}</td>
+      <td><b>${h1(hs)}h</b>${cheia?` <br><span style="color:${dif>0.05?'#a2321c':dif<-0.05?'#b06a00':'var(--verde)'}">${dif>0.05?'+'+dif:dif<-0.05?dif:'ok'}</span>`:''}</td></tr>`;
+  });
+  h+=`<tr class="esp-tot"><td colspan="2"><b>Total do mês</b></td><td colspan="4">${r.dias} dia(s) trabalhado(s) · planejado ${r.plan}h · jornada ${r.prev}h</td>
+    <td>${r.anot}/${r.dias}</td><td style="font-weight:800;color:${r.difMin>0?'#a2321c':r.difMin<0?'#b06a00':''}">${r.anot?(r.difMin===0?'0h00':fmtMin(r.difMin)):'—'}</td>
+    <td><b>${r.real}h</b><br><span style="font-weight:800;color:${r.saldo>0.05?'#a2321c':r.saldo<-0.05?'#b06a00':'var(--verde)'}">saldo ${r.saldo>0?'+':''}${r.saldo}h</span></td></tr></tbody></table>
+    <p class="esp-nota">Horas do dia = horário planejado ajustado pela saída real anotada pelo RH. Linhas em amarelo: horário próprio daquele dia. ${fechado?'Mês de horários fechado pelo RH em '+brData(D.horFechado[mesAtivo].em)+'.':'Traço na saída real: dia ainda não anotado.'}</p>
+    <div class="esp-ass"><div>__________________________________<br>${esc(c.nome)}</div><div>__________________________________<br>Responsável RH</div></div>
+    <div class="linha nao-imp" style="margin-top:8px"><button class="btn sec mini" onclick="imprimirEspelhos(['${c.id}'])">Imprimir este espelho</button>
+      <button class="btn sec mini" onclick="abrirHorario('${c.id}')">Mudar horários…</button></div></div>`;
+  return h;
+}
+function imprimirEspelhos(ids){
+  if(!ids){ids=D.setores.filter(s=>!HOR_SETOR||s.id===HOR_SETOR).flatMap(s=>ordenarTime(EQ().filter(c=>c.setorId===s.id&&resumoHorMes(c).dias)).map(c=>c.id));}
+  if(!ids.length)return alert('Ninguém com dia trabalhado neste filtro.');
+  let box=document.getElementById('esp-imp'); if(!box){box=document.createElement('div');box.id='esp-imp';document.body.appendChild(box);}
+  box.innerHTML=ids.map(id=>htmlEspelho(colabDe(id))).join('');
+  document.body.classList.add('imp-espelho');
+  const fim=()=>{document.body.classList.remove('imp-espelho');box.innerHTML='';removeEventListener('afterprint',fim);};
+  addEventListener('afterprint',fim);
+  setTimeout(()=>window.print(),60);
+}
+function baixarHorarios(){
+  const L=[['Setor','Colaborador','Cargo','Data','Dia','Escala','Entrada','Saída descanso','Volta descanso','Saída planejada','Saída real','Diferença (min)','Horas planejadas','Horas realizadas','Horário próprio do dia']];
+  D.setores.filter(s=>!HOR_SETOR||s.id===HOR_SETOR).forEach(s=>ordenarTime(EQ().filter(c=>c.setorId===s.id)).forEach(c=>{
+    const r=resumoHorMes(c);
+    r.L.forEach(x=>L.push([s.nome.trim(),c.nome,c.cargo||'',brData(isoDe2(mesAtivo,x.d)),DC[dsem(x.d)],x.esc,x.hp?.inicio||'',x.hp?.saida||'',x.hp?.volta||'',x.hp?.fim||'',
+      x.sr||'',x.dm===null?'':x.dm,x.trab?String(h1(x.hPlan)).replace('.',','):'',x.trab?String(h1(x.hReal)).replace('.',','):'',x.prop?'sim':'']));
+  }));
+  const csv='﻿'+L.map(l=>l.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(';')).join('\r\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download=`horarios-${mesAtivo}.csv`; a.click(); URL.revokeObjectURL(a.href);
+}
+function alternarFechHor(){
+  D.horFechado=D.horFechado||{};
+  if(horFechado(mesAtivo)){
+    if(!confirm(`Reabrir os horários de ${rotMes()}?\n\nSaídas e horários do mês voltam a poder ser mudados.`))return;
+    delete D.horFechado[mesAtivo]; logar(`Horários de ${rotMes()} reabertos`);
+  }else{
+    const pend=EQ().reduce((a,c)=>a+resumoHorMes(c).pend,0);
+    if(!confirm(`Fechar os horários de ${rotMes()}?\n\n${pend?`Atenção: ainda há ${pend} dia(s) de trabalho sem saída anotada.\n\n`:''}Depois de fechado, saídas e horários deste mês ficam travados (dá para reabrir aqui).`))return;
+    D.horFechado[mesAtivo]={em:hojeISO()}; logar(`Horários de ${rotMes()} fechados pelo RH`);
+  }
+  salvar(); renderTudo();
 }
 function gerarMes(){
   if(!EQ().length)return alert('Cadastre a equipe primeiro.');
@@ -9025,6 +9224,7 @@ function renderTudo(){
 
   renderBarra();renderCab();renderPincel();renderLegenda();
   renderHoje();renderBarraSetores();renderGrade();renderEscAvisos();renderConselho();renderCobSemana();renderCartoes();
+  try{renderHorarios();}catch(e){console.error(e)}
   renderSug();renderEquipe();renderPrazos();renderAfast();renderDem();renderDiag();renderFech();renderAjustes();renderBaks();
   if(document.getElementById('painel-copia')?.style.display==='')renderCopia();
 
