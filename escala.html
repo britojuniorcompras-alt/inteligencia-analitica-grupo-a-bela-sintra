@@ -141,6 +141,7 @@ td{padding:6px 9px;border-bottom:1px solid var(--linha)}
 tr.pst-linha td{font-size:9px;color:var(--fraco);text-align:center;padding:2px 1px;border-top:1px dashed var(--borda);white-space:nowrap}
 tr.pst-linha td.furo{background:#fde8e4;color:#a2321c;font-weight:700}
 .cal .d.cp{flex-direction:column;line-height:1}
+#hor-mes tr.hor-off td{opacity:.45}
 .hor-cart{margin-top:5px;font-size:9px;line-height:1.35;color:var(--tinta,#1b2a33);border-top:1px dashed var(--borda);padding-top:4px}
 @media print{.hor-cart{font-size:7px;margin-top:3px;padding-top:2px}}
 .cal .d small{font-size:6.5px;font-weight:800;opacity:.9;margin-top:1px}
@@ -587,6 +588,17 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
 #pincel.p-bolha.aberta .bolha svg{transform:rotate(-18deg);transition:transform .2s}
 #pincel.p-bolha .bolha:active{cursor:grabbing}
 #pincel.p-bolha.aberta .bolha{background:var(--terracota)}
+/* mãozinha (16/12) */
+#mao{position:fixed;z-index:61;width:0;height:0}
+#mao .mao-b{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;
+  border:2px solid var(--azul);background:#fff;color:var(--azul);cursor:grab;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 5px 16px rgba(27,73,101,.28);touch-action:none;user-select:none;padding:0}
+#mao .mao-b svg{width:24px;height:24px;pointer-events:none}
+#mao.on .mao-b{background:var(--verde,#2e7d4f);border-color:var(--verde,#2e7d4f);color:#fff;box-shadow:0 0 0 5px rgba(46,125,79,.22),0 5px 16px rgba(27,73,101,.28)}
+body.modo-mao #grade .cel button{cursor:pointer}
+body.modo-mao #grade .cel button:hover{outline:2px solid var(--verde,#2e7d4f);outline-offset:1px}
+body.modo-mao #pincel{opacity:.3;pointer-events:none;filter:grayscale(1)}
+@media print{#mao,#dia-hor,#dia-hor-veu{display:none!important}}
 /* véu que fecha o leque ao clicar fora, sem roubar o clique das células */
 #veu-pincel{position:fixed;inset:0;z-index:59;background:transparent;display:none}
 #veu-pincel.on{display:block}
@@ -956,6 +968,7 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   </div>
   <div id="veu-pincel" onclick="fecharBolha()"></div>
   <div id="pincel-casa"><div id="pincel"></div></div>
+  <div id="mao"></div>
   <div id="visual"></div>
   <div id="box-ponte"></div>
   <div id="esc-avisos"></div>
@@ -1868,8 +1881,8 @@ function marcarFalta(c,d,on){
   salvar();renderTudo();
 }
 const trabalha=(c,d)=>ehTurno(getE(c,d))&&!faltou(c,d);
-function horasMes(c){let t=0;for(let d=1;d<=nDias();d++)if(trabalha(c,d))t+=horasNoDia(c,getE(c,d),dsem(d));return h1(t);}
-function horasSem(c,s){let t=0;s.forEach(d=>{if(d&&trabalha(c,d))t+=horasNoDia(c,getE(c,d),dsem(d));});return h1(t);}
+function horasMes(c){let t=0;for(let d=1;d<=nDias();d++)if(trabalha(c,d))t+=horasNoDia(c,getE(c,d),mesAtivo,d);return h1(t);}
+function horasSem(c,s){let t=0;s.forEach(d=>{if(d&&trabalha(c,d))t+=horasNoDia(c,getE(c,d),mesAtivo,d);});return h1(t);}
 function folgasSem(c,s){let n=0;s.forEach(d=>{if(d&&getE(c,d)==='F')n++;});return n;}
 
 /* ---------- a semana inteira, atravessando a virada do mês ----------
@@ -1906,7 +1919,7 @@ function trabalhaEm(cid,p){
 }
 function horasSemCompleta(c,sem,ym){
   let t=0;
-  semanaCompleta(sem,ym).forEach(p=>{ if(trabalhaEm(c,p))t+=horasNoDia(c,valorEm(c,p),dsemDe(p.ym,p.d)); });
+  semanaCompleta(sem,ym).forEach(p=>{ if(trabalhaEm(c,p))t+=horasNoDia(c,valorEm(c,p),p.ym,p.d); });
   return h1(t);
 }
 /* Um dia anterior ao primeiro mes da escala nao e' folga: e' dia que ninguem
@@ -3139,17 +3152,24 @@ function horarioPessoa(c,w){
   const h=c.horario&&c.horario[w];
   return h&&h.inicio&&h.fim?h:null;
 }
-const temHorario=c=>horarioLigado(c)&&[0,1,2,3,4,5,6].some(w=>horarioPessoa(c,w));
+/* horário de um dia do mês: o do próprio dia (aba "Mês dia a dia"), senão o padrão da semana */
+function horarioDiaEm(c,ym,d){
+  if(!horarioLigado(c))return null;
+  const o=c.horarioDia?.[ym]?.[d];
+  if(o&&o.inicio&&o.fim)return o;
+  return horarioPessoa(c,dsemDe(ym,d));
+}
+const temHorario=c=>horarioLigado(c)&&([0,1,2,3,4,5,6].some(w=>horarioPessoa(c,w))||Object.values(c.horarioDia||{}).some(m=>Object.keys(m||{}).length));
 /* horas de um dia trabalhado: o horário da pessoa, se houver; senão o turno */
-function horasNoDia(cid,v,w){
-  const c=colabDe(cid), hp=horarioPessoa(c,w);
+function horasNoDia(cid,v,ym,d){
+  const c=colabDe(cid), hp=horarioDiaEm(c,ym,d);
   if(hp&&ehTurno(v))return calcHoras(hp);
   return turnoDe(v)?.horas||0;
 }
 /* turno "como a pessoa cumpre" no dia: início e fim vêm do horário dela */
 function turnoEf(cid,d,v){
   const t=turnoDe(v!==undefined?v:getE(cid,d)); if(!t)return t;
-  const hp=horarioPessoa(colabDe(cid),dsem(d)); return hp?Object.assign({},t,{inicio:hp.inicio,fim:hp.fim}):t;
+  const hp=horarioDiaEm(colabDe(cid),mesAtivo,d); return hp?Object.assign({},t,{inicio:hp.inicio,fim:hp.fim}):t;
 }
 const txtHorario=h=>h?(h.saida&&h.volta?`${h.inicio}–${h.saida} / ${h.volta}–${h.fim}`:`${h.inicio}–${h.fim}`):'';
 /* resumo para o cartão: dias seguidos iguais viram faixa ("Seg–Sex") */
@@ -3172,54 +3192,90 @@ function saldoSemanas(c){
   });
   return pior===null?null:h1(pior);
 }
-function abrirHorario(cid){
+let HOR=null;   /* janela aberta: {cid, aba:'mes'|'sem'} */
+const CAMPOS_HOR=['inicio','saida','volta','fim'];
+function horLinhaSem(w,x){x=x||{};return `<tr data-w="${w}"><td style="padding:4px 8px;font-weight:700">${DIAS[w]}</td>
+  ${CAMPOS_HOR.map(k=>`<td style="padding:3px 4px"><input type="time" data-k="${k}" value="${esc(x[k]||'')}" oninput="horPrevia()" style="width:108px;padding:5px 6px"></td>`).join('')}
+  <td class="hor-h" style="padding:4px 8px;text-align:right;font-weight:700;white-space:nowrap"></td></tr>`;}
+function abrirHorario(cid,aba){
   fecharHorario();
   const c=colabDe(cid); if(!c)return;
-  const h=c.horario||{};
+  HOR={cid,aba:aba||'mes'};
+  const h=c.horario||{}, n=nDias(), prot=mesProtegido(mesAtivo), od=c.horarioDia?.[mesAtivo]||{};
+  const linMes=d=>{const v=getE(c.id,d), t=turnoDe(v), x=od[d];
+    const st=ehAfast(v)?'afastado':v==='F'?'folga':v==='FER'?'férias':t?(t.cod+' '+t.nome):'em branco';
+    return `<tr data-d="${d}" ${x?'data-mexeu="1"':''} class="${t?'':'hor-off'}"><td style="padding:3px 8px;white-space:nowrap"><b>${d}</b> <span style="color:var(--fraco)">${DC[dsem(d)]}</span></td>
+      <td style="padding:3px 6px;font-size:11px;white-space:nowrap;color:${t?'inherit':'var(--fraco)'}">${esc(st)}</td>
+      ${CAMPOS_HOR.map(k=>`<td style="padding:2px 3px"><input type="time" data-k="${k}" ${prot?'disabled':''} oninput="this.closest('tr').dataset.mexeu=1;horPrevia()" style="width:104px;padding:4px 5px"></td>`).join('')}
+      <td class="hor-h" style="padding:3px 6px;text-align:right;font-weight:700;white-space:nowrap"></td>
+      <td><button class="btn sec mini hor-volta" title="Voltar ao horário padrão da semana" onclick="horVoltarPadrao(${d})" ${prot?'disabled':''} style="padding:1px 7px">↺</button></td></tr>`;};
   const d=document.createElement('div'); d.id='hor-janela';
-  d.style.cssText='position:fixed;inset:0;background:rgba(20,32,40,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto';
+  d.style.cssText='position:fixed;inset:0;background:rgba(20,32,40,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto';
   d.onclick=e=>{if(e.target===d)fecharHorario();};
-  const lin=w=>{const x=h[w]||{};return `<tr data-w="${w}"><td style="padding:4px 8px;font-weight:700">${DIAS[w]}</td>
-    ${['inicio','saida','volta','fim'].map(k=>`<td style="padding:3px 4px"><input type="time" data-k="${k}" value="${esc(x[k]||'')}" oninput="horPrevia()" style="width:112px;padding:5px 6px"></td>`).join('')}
-    <td class="hor-h" style="padding:4px 8px;text-align:right;font-weight:700;white-space:nowrap"></td></tr>`;};
-  d.innerHTML=`<div style="background:var(--branco,#fff);max-width:760px;width:100%;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.3);padding:20px 22px">
+  d.innerHTML=`<div style="background:var(--branco,#fff);max-width:860px;width:100%;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.3);padding:20px 22px">
     <h2 style="margin:0 0 2px">Horário de ${esc(c.nome)}</h2>
-    <p style="font-size:13px;color:var(--fraco);margin:0 0 12px">${esc(setorDe(c.setorId).nome)} · jornada de ${c.jornada||D.cfg.jornada}h por semana. Vale nos dias em que a escala põe a pessoa para trabalhar; dia em branco usa o horário do turno.</p>
-    <div class="rolar"><table id="hor-tab" style="border-collapse:collapse;font-size:13px">
-      <tr style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco)"><th></th><th style="text-align:left;padding:2px 4px">Entrada</th><th style="text-align:left;padding:2px 4px">Saída descanso</th><th style="text-align:left;padding:2px 4px">Volta descanso</th><th style="text-align:left;padding:2px 4px">Saída</th><th style="text-align:right;padding:2px 8px">Horas</th></tr>
-      ${[0,1,2,3,4,5,6].map(lin).join('')}</table></div>
+    <p style="font-size:13px;color:var(--fraco);margin:0 0 10px">${esc(setorDe(c.setorId).nome)} · jornada de ${c.jornada||D.cfg.jornada}h por semana.</p>
+    <div style="display:flex;gap:6px;margin-bottom:10px">
+      <button class="btn mini ${HOR.aba==='mes'?'':'sec'}" id="hor-b-mes" onclick="horAba('mes')">${esc(rotMes())} — dia a dia</button>
+      <button class="btn mini ${HOR.aba==='sem'?'':'sec'}" id="hor-b-sem" onclick="horAba('sem')">Semana padrão</button></div>
+    <div id="hor-p-mes" style="${HOR.aba==='mes'?'':'display:none'}">
+      <p style="font-size:12px;color:var(--fraco);margin:0 0 6px">Cada dia vem com o horário padrão da semana. Mude só os dias diferentes; ↺ volta o dia ao padrão. Dias de folga ficam apagados.${prot?' <b style="color:var(--terracota)">Mês protegido: os horários deste mês não podem ser mudados.</b>':''}</p>
+      <div class="rolar" style="max-height:52vh;overflow:auto"><table id="hor-mes" style="border-collapse:collapse;font-size:12px">
+        <tr style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco)"><th>Dia</th><th>Escala</th><th style="text-align:left">Entrada</th><th style="text-align:left">Saída desc.</th><th style="text-align:left">Volta desc.</th><th style="text-align:left">Saída</th><th style="text-align:right">Horas</th><th></th></tr>
+        ${Array.from({length:n},(_,i)=>linMes(i+1)).join('')}</table></div></div>
+    <div id="hor-p-sem" style="${HOR.aba==='sem'?'':'display:none'}">
+      <p style="font-size:12px;color:var(--fraco);margin:0 0 6px">A base de todos os meses. Vale nos dias em que a escala põe a pessoa para trabalhar e que não têm horário próprio.</p>
+      <div class="rolar"><table id="hor-tab" style="border-collapse:collapse;font-size:13px">
+        <tr style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco)"><th></th><th style="text-align:left;padding:2px 4px">Entrada</th><th style="text-align:left;padding:2px 4px">Saída descanso</th><th style="text-align:left;padding:2px 4px">Volta descanso</th><th style="text-align:left;padding:2px 4px">Saída</th><th style="text-align:right;padding:2px 8px">Horas</th></tr>
+        ${[0,1,2,3,4,5,6].map(w=>horLinhaSem(w,h[w])).join('')}</table></div>
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sec mini" onclick="horCopiarSeg()">Copiar segunda para todos</button>
+        <button class="btn sec mini" onclick="horLimpar()">Limpar semana</button></div></div>
     <div id="hor-res" style="margin:10px 0 4px;font-size:13px"></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-top:12px">
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn sec mini" onclick="horCopiarSeg()">Copiar segunda para todos</button>
-        <button class="btn sec mini" onclick="horLimpar()">Limpar tudo</button></div>
-      <div style="display:flex;gap:8px"><button class="btn sec" onclick="fecharHorario()">Cancelar</button>
-        <button class="btn" onclick="salvarHorario('${c.id}')">Salvar</button></div></div></div>`;
-  document.body.appendChild(d); horPrevia();
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+      <button class="btn sec" onclick="fecharHorario()">Cancelar</button>
+      <button class="btn" onclick="salvarHorario('${c.id}')">Salvar</button></div></div>`;
+  document.body.appendChild(d);
+  /* preenche o mês: o horário próprio do dia, ou o padrão */
+  document.querySelectorAll('#hor-mes tr[data-d]').forEach(tr=>{const x=od[tr.dataset.d]; if(x)horPorNaLinha(tr,x);});
+  horPrevia();
 }
-function fecharHorario(){document.getElementById('hor-janela')?.remove();}
-function horLer(){
-  const o={}; document.querySelectorAll('#hor-tab tr[data-w]').forEach(tr=>{
-    const x={}; tr.querySelectorAll('input').forEach(i=>{if(i.value)x[i.dataset.k]=i.value;});
-    if(x.inicio||x.fim||x.saida||x.volta)o[tr.dataset.w]=x;}); return o;
-}
+function horAba(a){HOR.aba=a;
+  document.getElementById('hor-p-mes').style.display=a==='mes'?'':'none';
+  document.getElementById('hor-p-sem').style.display=a==='sem'?'':'none';
+  document.getElementById('hor-b-mes').className='btn mini '+(a==='mes'?'':'sec');
+  document.getElementById('hor-b-sem').className='btn mini '+(a==='sem'?'':'sec');}
+function fecharHorario(){document.getElementById('hor-janela')?.remove();HOR=null;}
+function horPorNaLinha(tr,x){tr.querySelectorAll('input').forEach(i=>i.value=(x&&x[i.dataset.k])||'');}
+function horLerLinha(tr){const x={};tr.querySelectorAll('input').forEach(i=>{if(i.value)x[i.dataset.k]=i.value;});return (x.inicio||x.fim||x.saida||x.volta)?x:null;}
+function horLer(){const o={};document.querySelectorAll('#hor-tab tr[data-w]').forEach(tr=>{const x=horLerLinha(tr);if(x)o[tr.dataset.w]=x;});return o;}
+const horMesmo=(a,b)=>CAMPOS_HOR.every(k=>((a||{})[k]||'')===((b||{})[k]||''));
+const horOk=x=>x&&x.inicio&&x.fim&&(!x.saida===!x.volta);
+function horPintaHoras(tr,x){const cel=tr.querySelector('.hor-h');
+  if(!x){cel.textContent='—';cel.style.color='var(--fraco)';return null;}
+  if(!horOk(x)){cel.textContent='incompleto';cel.style.color='var(--terracota)';return null;}
+  const hh=calcHoras(x);cel.textContent=h1(hh)+'h';cel.style.color='';return hh;}
+function horVoltarPadrao(d){const tr=document.querySelector(`#hor-mes tr[data-d="${d}"]`);if(!tr)return;delete tr.dataset.mexeu;horPrevia();}
 function horPrevia(){
-  const o=horLer(), hs=[];
-  document.querySelectorAll('#hor-tab tr[data-w]').forEach(tr=>{
-    const x=o[tr.dataset.w], cel=tr.querySelector('.hor-h');
-    if(!x){cel.textContent='—';cel.style.color='var(--fraco)';return;}
-    const ok=x.inicio&&x.fim&&(!x.saida===!x.volta);
-    if(!ok){cel.textContent='incompleto';cel.style.color='var(--terracota)';return;}
-    const hh=calcHoras(x); hs.push(hh); cel.textContent=h1(hh)+'h'; cel.style.color='';
+  const sem=horLer();
+  document.querySelectorAll('#hor-tab tr[data-w]').forEach(tr=>horPintaHoras(tr,sem[tr.dataset.w]));
+  /* mês: dia sem horário próprio acompanha o padrão; o próprio fica destacado */
+  const c=colabDe(HOR?.cid); const j=c?.jornada||D.cfg.jornada;
+  let somaSem={}, diasT=0, horasT=0;
+  document.querySelectorAll('#hor-mes tr[data-d]').forEach(tr=>{
+    const d=+tr.dataset.d, pad=sem[dsem(d)]||null;
+    if(!tr.dataset.mexeu)horPorNaLinha(tr,pad);
+    const x=horLerLinha(tr), proprio=tr.dataset.mexeu&&!horMesmo(x,pad);
+    tr.style.background=proprio?'#fff6dd':'';
+    tr.querySelector('.hor-volta').style.visibility=proprio?'visible':'hidden';
+    const hh=horPintaHoras(tr,x);
+    if(c&&trabalha(c.id,d)&&hh!==null){diasT++;horasT+=hh;}
   });
   const r=document.getElementById('hor-res'); if(!r)return;
-  if(!hs.length){r.innerHTML='<span style="color:var(--fraco)">Nenhum dia preenchido.</span>';return;}
-  const media=hs.reduce((a,b)=>a+b,0)/hs.length, dias=7-(D.cfg.folgasMin||2), sem=media*dias;
-  const c=colabDe((document.querySelector('#hor-janela .btn[onclick^="salvarHorario"]')?.getAttribute('onclick')||'').split("'")[1]);
-  const j=c?.jornada||D.cfg.jornada, dif=h1(sem-j);
-  r.innerHTML=`Média de <b>${h1(media)}h</b> por dia trabalhado → numa semana de ${dias} dias, cerca de <b>${h1(sem)}h</b>
-    <span style="margin-left:6px;font-weight:700;color:${dif>0.05?'#a2321c':dif<-0.05?'#b06a00':'var(--verde)'}">${dif>0.05?'+'+dif+'h acima da jornada':dif<-0.05?dif+'h abaixo da jornada':'na jornada'}</span>
-    <div style="font-size:11px;color:var(--fraco);margin-top:3px">A conta exata sai na escala, semana a semana, pelos dias em que a pessoa realmente trabalha.</div>`;
+  const proprios=[...document.querySelectorAll('#hor-mes tr[data-d]')].filter(tr=>tr.style.background).length;
+  const media=diasT?horasT/diasT:0;
+  r.innerHTML=diasT?`No mês: <b>${diasT}</b> dia(s) de trabalho, <b>${h1(horasT)}h</b> pelo horário (média ${h1(media)}h/dia)${proprios?` · <b>${proprios}</b> dia(s) com horário próprio`:''}.
+    <div style="font-size:11px;color:var(--fraco);margin-top:3px">A comparação com as ${j}h por semana aparece na escala, na coluna de horas, semana a semana.</div>`
+    :'<span style="color:var(--fraco)">Nenhum dia de trabalho com horário neste mês ainda.</span>';
 }
 function horCopiarSeg(){
   const tr0=document.querySelector('#hor-tab tr[data-w="0"]'); if(!tr0)return;
@@ -3231,11 +3287,21 @@ function horLimpar(){document.querySelectorAll('#hor-tab input').forEach(i=>i.va
 function salvarHorario(cid){
   const c=colabDe(cid), o=horLer();
   for(const [w,x] of Object.entries(o)){
-    if(!x.inicio||!x.fim)return alert(`${DIAS[w]}: preencha pelo menos a entrada e a saída.`);
-    if(!x.saida!==!x.volta)return alert(`${DIAS[w]}: o descanso precisa de saída e volta (ou deixe os dois em branco).`);
-    if(calcHoras(x)<=0)return alert(`${DIAS[w]}: o horário não fecha horas — confira.`);
+    if(!horOk(x))return alert(`Semana padrão, ${DIAS[w]}: preencha entrada e saída, e o descanso com saída e volta (ou deixe os dois em branco).`);
+    if(calcHoras(x)<=0)return alert(`Semana padrão, ${DIAS[w]}: o horário não fecha horas — confira.`);
   }
-  c.horario=o; logar(`${c.nome}: horário individual ${Object.keys(o).length?'atualizado':'apagado'}`);
+  /* dias próprios do mês: só o que difere do padrão */
+  const prot=mesProtegido(mesAtivo), dias={};
+  if(!prot)for(const tr of document.querySelectorAll('#hor-mes tr[data-d]')){
+    const d=+tr.dataset.d, x=horLerLinha(tr), pad=o[dsem(d)]||null;
+    if(!tr.dataset.mexeu||!x||horMesmo(x,pad))continue;
+    if(!horOk(x))return alert(`Dia ${d}: preencha entrada e saída, e o descanso com saída e volta (ou deixe os dois em branco).`);
+    if(calcHoras(x)<=0)return alert(`Dia ${d}: o horário não fecha horas — confira.`);
+    dias[d]=x;
+  }
+  c.horario=o;
+  if(!prot){c.horarioDia=c.horarioDia||{}; if(Object.keys(dias).length)c.horarioDia[mesAtivo]=dias; else delete c.horarioDia[mesAtivo];}
+  logar(`${c.nome}: horário atualizado (${Object.keys(dias).length} dia(s) próprio(s) em ${rotMes()})`);
   fecharHorario(); salvar(); renderTudo();
 }
 function alternarHorarioSetor(sid){const s=setorDe(sid);s.horarioIndividual=!s.horarioIndividual;salvar();renderTudo();}
@@ -3310,6 +3376,139 @@ function renderSaidas(){
       <p style="font-size:12px;color:var(--fraco);margin-top:6px">O total entra no saldo do mês e no banco de horas, logo abaixo. + saiu depois do planejado; − saiu antes.</p>`
     :'<p style="font-size:13px;color:var(--fraco)">Nenhuma saída anotada neste mês ainda.</p>');
   el.innerHTML=h;
+}
+/* ===================== MÃOZINHA (horário do dia) =====================
+   Ideia dele em 16/12/2026: uma segunda bolha flutuante, só com uma mão.
+   Ligada, clicar numa célula (funcionário × dia) abre o horário daquele dia
+   em vez de pintar. Bolha separada de propósito: o pincel pinta, a mão
+   consulta e ajusta horário — "vai ficar muita informação na mesma bolha". */
+let MAO=false;
+const SVG_MAO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5V4a1.5 1.5 0 0 1 3 0v7.5"/><path d="M14 11.5V5.5a1.5 1.5 0 0 1 3 0v7"/><path d="M17 10.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.2a7 7 0 0 1-5.6-2.8L3.3 15.4a1.6 1.6 0 0 1 2.5-2L8 15.5"/></svg>';
+function posMao(){
+  const p=D.cfg.maoXY||{}, b=posBolha();
+  const x=(typeof p.x==='number')?p.x:b.x, y=(typeof p.y==='number')?p.y:b.y-86;
+  return {x:Math.max(34,Math.min(innerWidth-34,x)), y:Math.max(34,Math.min(innerHeight-34,y))};
+}
+function renderMao(){
+  const el=document.getElementById('mao'); if(!el)return;
+  if(!el.firstChild){
+    el.innerHTML=`<button class="mao-b" type="button" title="Mãozinha: clique numa célula (funcionário e dia) para ver e ajustar o horário daquele dia">${SVG_MAO}</button>`;
+    armarArrastoMao(el.querySelector('.mao-b'));
+  }
+  const p=posMao(); el.style.left=p.x+'px'; el.style.top=p.y+'px';
+  el.classList.toggle('on',MAO);
+  el.querySelector('.mao-b').title=MAO?'Mãozinha ligada — clique numa célula. Clique aqui de novo para voltar ao pincel.':'Mãozinha: clique para ver e ajustar o horário de um dia';
+}
+function alternarMao(){
+  MAO=!MAO; document.body.classList.toggle('modo-mao',MAO);
+  try{fecharBolha();}catch(e){} fecharDiaHor(); renderMao();
+}
+function armarArrastoMao(b){
+  let ini=null, moveu=false;
+  b.addEventListener('pointerdown',ev=>{ev.preventDefault();const p=posMao();ini={px:ev.clientX,py:ev.clientY,x:p.x,y:p.y};moveu=false;b.setPointerCapture(ev.pointerId);});
+  b.addEventListener('pointermove',ev=>{if(!ini)return;const dx=ev.clientX-ini.px,dy=ev.clientY-ini.py;
+    if(!moveu&&Math.hypot(dx,dy)<6)return; moveu=true; D.cfg.maoXY={x:ini.x+dx,y:ini.y+dy}; renderMao();});
+  const solta=ev=>{if(!ini)return;try{b.releasePointerCapture(ev.pointerId);}catch(e){}
+    if(moveu){const p=posMao();D.cfg.maoXY=p;salvar();} else alternarMao(); ini=null;};
+  b.addEventListener('pointerup',solta); b.addEventListener('pointercancel',solta);
+}
+addEventListener('resize',()=>{try{renderMao();}catch(e){}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.getElementById('dia-hor'))fecharDiaHor();else if(MAO)alternarMao();}});
+function fecharDiaHor(){document.getElementById('dia-hor')?.remove();document.getElementById('dia-hor-veu')?.remove();}
+/* janelinha do dia */
+function abrirDiaHorario(cid,d){
+  fecharDiaHor();
+  const c=colabDe(cid); if(!c)return;
+  const v=getE(cid,d), t=turnoDe(v), af=afastadoNoDia(cid,d), fal=faltou(cid,d);
+  const ligado=horarioLigado(c), prot=mesProtegido(mesAtivo);
+  const pad=ligado?horarioPessoa(c,dsem(d)):null, prop=ligado?(c.horarioDia?.[mesAtivo]?.[d]||null):null;
+  const atual=prop||pad||(t?{inicio:t.inicio,saida:t.saida||'',volta:t.volta||'',fim:t.fim}:null);
+  const k=isoDe2(mesAtivo,d), sr=saidaReal(cid,k);
+  const st=fal?'FALTA':af?'afastado':v==='F'?'folga':v==='FER'?'férias':t?`${t.cod} · ${t.nome}`:'dia em branco (não montado)';
+  const veu=document.createElement('div'); veu.id='dia-hor-veu';
+  veu.style.cssText='position:fixed;inset:0;z-index:9990;background:rgba(20,32,40,.18)'; veu.onclick=fecharDiaHor;
+  const box=document.createElement('div'); box.id='dia-hor'; box.dataset.cid=cid; box.dataset.d=d;
+  box.style.cssText='position:fixed;z-index:9991;width:470px;max-width:calc(100vw - 20px);box-sizing:border-box;background:var(--branco,#fff);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.28);padding:14px 16px';
+  const trab=!!t&&!fal&&!af;
+  const inp=(k2,val,dis)=>`<input type="time" data-k="${k2}" value="${esc(val||'')}" ${dis?'disabled':''} oninput="diaHorPrevia()" style="width:100%;min-width:0;box-sizing:border-box;padding:5px 4px">`;
+  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+      <div><b style="font-size:15px">${esc(c.nome)}</b><div style="font-size:12px;color:var(--fraco)">${DIAS[dsem(d)]}, ${brData(k)} · <b style="color:var(--azul)">${esc(st)}</b></div></div>
+      <button class="btn sec mini" onclick="fecharDiaHor()" title="Fechar (Esc)">✕</button></div>
+    ${!trab?`<p style="font-size:13px;margin:12px 0 4px;color:var(--fraco)">Neste dia não há trabalho na escala, então não há horário. Para mudar, use o pincel (desligue a mãozinha).</p>`:`
+    <div style="margin-top:10px;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco);display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+      <span>Entrada</span><span>Saída desc.</span><span>Volta desc.</span><span>Saída</span></div>
+    <div id="dh-hor" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:3px">
+      ${inp('inicio',atual?.inicio,!ligado||prot)}${inp('saida',atual?.saida,!ligado||prot)}${inp('volta',atual?.volta,!ligado||prot)}${inp('fim',atual?.fim,!ligado||prot)}</div>
+    <div id="dh-info" style="font-size:12px;margin-top:6px"></div>
+    ${!ligado?`<div style="font-size:11px;color:var(--fraco);margin-top:4px">Horário do turno. Para ajustar por dia, ligue "Horário individual por pessoa" no setor (Ajustes).</div>`
+      :prot?`<div style="font-size:11px;color:var(--terracota);margin-top:4px">Mês protegido: o horário só pode ser consultado.</div>`
+      :`<div style="font-size:11px;color:var(--fraco);margin-top:4px">${prop?'<b style="color:#9a6b00">Horário próprio deste dia.</b> ':''}Padrão da semana: ${pad?esc(txtHorario(pad)):'— (usa o turno)'} ${prop?`<button class="btn sec mini" style="padding:1px 7px;margin-left:4px" onclick="diaHorPadrao()">↺ voltar ao padrão</button>`:''}</div>`}
+    <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--borda);display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span style="font-size:12px"><b>Saída real</b> <span style="color:var(--fraco)">(RH)</span></span>
+      <input type="time" id="dh-saida" value="${esc(sr)}" oninput="diaHorPrevia()" style="width:120px;padding:5px 6px">
+      <span id="dh-dif" style="font-size:12px;font-weight:700"></span></div>`}
+    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:12px">
+      <button class="btn sec mini" onclick="fecharDiaHor();abrirHorario('${cid}')" title="Abrir o horário do mês inteiro">Mês inteiro…</button>
+      ${trab?`<button class="btn" onclick="salvarDiaHor()">Salvar</button>`:''}</div>`;
+  document.body.appendChild(veu); document.body.appendChild(box);
+  /* ao lado da célula, sem sair da tela */
+  const cel=document.querySelector(`#grade button[onclick="clicarCel('${cid}',${d})"]`);
+  const r=cel?cel.getBoundingClientRect():{left:innerWidth/2,right:innerWidth/2,top:innerHeight/3,bottom:innerHeight/3};
+  const w=box.offsetWidth, h=box.offsetHeight;
+  let x=r.right+10; if(x+w>innerWidth-10)x=r.left-w-10; if(x<10)x=Math.max(10,(innerWidth-w)/2);
+  let y=r.top-20; if(y+h>innerHeight-10)y=innerHeight-h-10; if(y<10)y=10;
+  box.style.left=x+'px'; box.style.top=y+'px';
+  diaHorPrevia();
+}
+function diaHorLer(){const x={};document.querySelectorAll('#dh-hor input').forEach(i=>{if(i.value)x[i.dataset.k]=i.value;});return (x.inicio||x.fim)?x:null;}
+function diaHorPrevia(){
+  const box=document.getElementById('dia-hor'); if(!box)return;
+  const cid=box.dataset.cid, d=+box.dataset.d, c=colabDe(cid), x=diaHorLer(), inf=document.getElementById('dh-info');
+  if(inf){
+    if(!x||!horOk(x)){inf.innerHTML='<span style="color:var(--terracota)">Preencha entrada e saída (e o descanso com saída e volta, ou nenhum dos dois).</span>';}
+    else{
+      const hh=calcHoras(x), sem=semanas().find(w=>w.includes(d));
+      /* semana com este dia como está na tela */
+      let tot=0, ok=sem&&sem.filter(Boolean).length===7;
+      if(sem)sem.filter(Boolean).forEach(dd=>{if(!trabalha(cid,dd))return; tot+=dd===d?hh:horasNoDia(cid,getE(cid,dd),mesAtivo,dd);});
+      const j=c.jornada||D.cfg.jornada, dif=h1(tot-j);
+      inf.innerHTML=`<b>${h1(hh)}h</b> neste dia`+(ok?` · semana com ${h1(tot)}h <b style="color:${dif>0.05?'#a2321c':dif<-0.05?'#b06a00':'var(--verde)'}">${dif>0.05?'+'+dif+'h':dif<-0.05?dif+'h':'na jornada'}</b>`:' · semana partida na virada do mês');
+    }
+  }
+  const sr=document.getElementById('dh-saida'), df=document.getElementById('dh-dif');
+  if(sr&&df){
+    const fim=x&&x.fim, ini=x&&x.inicio;
+    let m=null;
+    if(sr.value&&fim&&ini){const i=_hm(ini);let f=_hm(fim),r=_hm(sr.value);if(f<=i)f+=1440;if(r<i-180)r+=1440;m=r-f;}
+    df.textContent=m===null?'':m===0?'no horário':fmtMin(m);
+    df.style.color=m===null?'':m>0?'#a2321c':m<0?'#b06a00':'var(--verde)';
+  }
+}
+function diaHorPadrao(){
+  const box=document.getElementById('dia-hor'); if(!box)return;
+  const c=colabDe(box.dataset.cid), d=+box.dataset.d, pad=horarioPessoa(c,dsem(d)), t=turnoDe(getE(c.id,d));
+  const base=pad||(t?{inicio:t.inicio,saida:t.saida||'',volta:t.volta||'',fim:t.fim}:{});
+  document.querySelectorAll('#dh-hor input').forEach(i=>i.value=base[i.dataset.k]||'');
+  diaHorPrevia();
+}
+function salvarDiaHor(){
+  const box=document.getElementById('dia-hor'); if(!box)return;
+  const cid=box.dataset.cid, d=+box.dataset.d, c=colabDe(cid), ym=mesAtivo, prot=mesProtegido(ym);
+  if(horarioLigado(c)&&!prot){
+    const x=diaHorLer(), pad=horarioPessoa(c,dsem(d)), t=turnoDe(getE(cid,d));
+    const base=pad||(t?{inicio:t.inicio,saida:t.saida||'',volta:t.volta||'',fim:t.fim}:null);
+    if(!x||!horOk(x))return alert('Preencha entrada e saída, e o descanso com saída e volta (ou deixe os dois em branco).');
+    if(calcHoras(x)<=0)return alert('Esse horário não fecha horas — confira.');
+    c.horarioDia=c.horarioDia||{};
+    if(base&&horMesmo(x,base)){ if(c.horarioDia[ym]){delete c.horarioDia[ym][d]; if(!Object.keys(c.horarioDia[ym]).length)delete c.horarioDia[ym];} }
+    else{ c.horarioDia[ym]=c.horarioDia[ym]||{}; c.horarioDia[ym][d]=x; }
+  }
+  const sr=document.getElementById('dh-saida');
+  if(sr){ const k=isoDe2(ym,d); D.saidas=D.saidas||{};
+    if(sr.value){D.saidas[k]=D.saidas[k]||{}; D.saidas[k][cid]=sr.value;}
+    else if(D.saidas[k]){delete D.saidas[k][cid]; if(!Object.keys(D.saidas[k]).length)delete D.saidas[k];} }
+  logar(`${c.nome}: horário do dia ${brData(isoDe2(ym,d))} conferido pela mãozinha`);
+  fecharDiaHor(); salvar(); renderTudo();
 }
 function gerarMes(){
   if(!EQ().length)return alert('Cadastre a equipe primeiro.');
@@ -3895,7 +4094,7 @@ function renderHoje(){
           const f=faltou(c.id,d);
           return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--linha)">
             <span style="${f?'text-decoration:line-through;color:var(--vermelho)':''}">${esc(c.nome)}
-              <span style="font-size:10px;color:var(--fraco)">${esc(c.cargo)||''}</span></span>
+              <span style="font-size:10px;color:var(--fraco)">${esc(c.cargo)||''}</span>${(()=>{const hp=horarioDiaEm(c,mesAtivo,d);return hp?` <span style="font-size:10px;font-weight:700;color:var(--azul)">⏱ ${esc(txtHorario(hp))}</span>`:'';})()}</span>
             <button class="btn sec mini" onclick="marcarFalta('${c.id}',${d},${!f})">${f?'Desfazer falta':'Marcar falta'}</button>
           </div>`;}).join('')
         :'<div style="font-size:12px;color:var(--vermelho)">ninguém escalado</div>'}
@@ -4817,7 +5016,7 @@ function baixarExcel(){
   dias.forEach(x=>{
     x.trab.forEach(r=>a1.push([x.d,DC[x.w],nomeSet(r.c.setorId),capNome(r.c.nome),
       r.c.cargo||'','Trabalha',r.turno?r.turno.nome:'',
-      r.turno?(r.turno.inicio+' às '+r.turno.fim):'']));
+      (()=>{const hp=horarioDiaEm(r.c,mesAtivo,x.d);return hp?txtHorario(hp):(r.turno?(r.turno.inicio+' às '+r.turno.fim):'');})()]));
     x.folga.forEach(r=>a1.push([x.d,DC[x.w],nomeSet(r.c.setorId),capNome(r.c.nome),
       r.c.cargo||'','Folga','','']));
     x.afast.forEach(r=>a1.push([x.d,DC[x.w],nomeSet(r.c.setorId),capNome(r.c.nome),
@@ -5893,6 +6092,8 @@ function freioDoClique(cid,dia,val){
 }
 
 function clicarCel(c,d){
+  /* mãozinha ligada: o clique consulta o horário do dia, não pinta (vale até em mês protegido) */
+  if(MAO)return abrirDiaHorario(c,d);
   /* o pincel LIMPAR apagava a trava da celula direto, sem passar pelo setE */
   if(barrarProtegido(mesAtivo))return;
   const af=afastadoNoDia(c,d);
@@ -6055,6 +6256,7 @@ function rotPincel(){
   const t=turnoDe(pincel); return t?t.cod:'?';
 }
 function renderPincel(){
+  try{renderMao();}catch(e){}
   const el=document.getElementById('pincel');if(!el)return;
   const pos=posPincel();
   /* na bolha o botão é redondo: vai o código curto, e o nome inteiro na dica */
@@ -6293,10 +6495,10 @@ function renderGrade(){
         const v=getE(c.id,d), fal=faltou(c.id,d), af=ehAfast(v)?TIPOS_AF[v.slice(3)]:null;
         const cls=fal?'falta':(af?'fer':(v==='F'?'f':(v==='FER'?'fer':'')));
         const fer=feriadoNoDia(d);
-        const nm=fal?'FALTA':(af?af.nome:(v==='F'?'Folga':(v==='FER'?'Férias':(!v?'Sem escala — dia ainda não montado':turnoDe(v)?.nome+' '+turnoDe(v)?.inicio+'–'+turnoDe(v)?.fim))))
+        const nm=fal?'FALTA':(af?af.nome:(v==='F'?'Folga':(v==='FER'?'Férias':(!v?'Sem escala — dia ainda não montado':turnoDe(v)?.nome+' '+(horarioDiaEm(c,mesAtivo,d)?'':turnoDe(v)?.inicio+'–'+turnoDe(v)?.fim)))))
           +(fer?' · feriado: '+fer.nome:'')
           +((ehTurno(v)&&saidaReal(c.id,iso(d)))?' · saiu às '+saidaReal(c.id,iso(d))+' ('+(difSaida(c.id,d,saidaReal(c.id,iso(d)))===0?'no horário':fmtMin(difSaida(c.id,d,saidaReal(c.id,iso(d)))))+')':'')
-          +((ehTurno(v)&&horarioPessoa(c,dsem(d)))?' · horário individual: '+txtHorario(horarioPessoa(c,dsem(d)))+' ('+h1(calcHoras(horarioPessoa(c,dsem(d))))+'h)':'');
+          +((ehTurno(v)&&horarioDiaEm(c,mesAtivo,d))?' · horário: '+txtHorario(horarioDiaEm(c,mesAtivo,d))+' ('+h1(calcHoras(horarioDiaEm(c,mesAtivo,d)))+'h)'+(c.horarioDia?.[mesAtivo]?.[d]?' — só neste dia':''):'');
         h+=`<td class="cel ${dsem(d)===6?'dom':''}${dsem(d)===0?' ini':''}${ativos.includes(d)?' ativa':''}${d===hojeD?' hoje-col':''}${d===dCons?' cons-col':''}${(()=>{const r=semRuim.get(d); return r? ' sem-ruim'+(r.ini?' sem-ini':'')+(r.fim?' sem-fim':'') : '';})()}${mvPara.has(d)?' mv-para':''}"
           ${mvPara.has(d)?`title="${mvPara.get(d).de!=null?`Dia sugerido para a folga, que sai do dia ${mvPara.get(d).de}`:'Dia sugerido para uma folga a mais'} — fecha a semana ${esc(mvPara.get(d).semana)}."`
             :semRuim.has(d)?`title="Semana abaixo do mínimo de ${fmin} folgas."`:''}>
@@ -6807,7 +7009,8 @@ function renderCartoes(){
           dica=af?rotAfast(af):(v==='FER'?'Férias':(TIPOS_AF[v.slice(3)]?.nome||'Afastado'));
         }else if(ehTurno(v)){
           cl='t'; nt++;
-          dica='Trabalha'+(t?' · '+t.nome+' · '+(t.inicio||'')+' às '+(t.fim||''):'')+nomePostos(c.id,d);
+          const hpd=horarioDiaEm(c,mesAtivo,d);
+          dica='Trabalha'+(t?' · '+t.nome+' · '+(hpd?txtHorario(hpd):(t.inicio||'')+' às '+(t.fim||'')):'')+nomePostos(c.id,d);
         }else if(v==='F'){ cl='f'; nf++; dica='Folga'; }
         else{ cl='sv'; nv++; dica='Sem escala — dia ainda não montado'; }
         if(dsem(d)===6)cl+=' dom';
@@ -6819,7 +7022,8 @@ function renderCartoes(){
       }
       return `<div class="pes"><h4>${esc(c.nome)}</h4>
       <div class="fn">${esc(c.cargo)||'—'} · ${nv===n?'<b>sem escala neste mês</b>':`<b>${nt}</b> trabalha · <b>${nf}</b> folga${na?' · '+na+' afast.':''}${nv?' · <b>'+nv+'</b> sem escala':''}`}</div>
-      <div class="cal">${cab}${cel}</div>${temHorario(c)?`<div class="hor-cart">${resumoHorario(c).map(x=>`<div>${esc(x)}</div>`).join('')}</div>`:''}</div>`;
+      <div class="cal">${cab}${cel}</div>${temHorario(c)?`<div class="hor-cart">${resumoHorario(c).map(x=>`<div>${esc(x)}</div>`).join('')}${(()=>{const o=c.horarioDia?.[mesAtivo]||{};const l=Object.keys(o).map(Number).filter(d=>trabalha(c.id,d)).sort((a,b)=>a-b);
+      return l.length?`<div style="margin-top:2px"><b>Dias diferentes:</b> ${l.map(d=>`${d} (${esc(txtHorario(o[d]))})`).join('; ')}</div>`:'';})()}</div>`:''}</div>`;
     }).join('')}</div></div>`;}).join('');
 }
 function copiarWhats(){
@@ -6840,8 +7044,8 @@ function copiarWhats(){
         if(ehAfast(v))return `${dd} ${p.d}: ${TIPOS_AF[v.slice(3)]?.nome||'afastado'}`;
         if(v==='F')return `${dd} ${p.d}: folga`;
         if(v==='FER')return `${dd} ${p.d}: férias`;
-        const tu=turnoDe(v);
-        return tu?`${dd} ${p.d}: ${tu.inicio}-${tu.fim}`:`${dd} ${p.d}: —`;
+        const tu=turnoDe(v), hp=tu?horarioDiaEm(c,p.ym,p.d):null;
+        return tu?`${dd} ${p.d}: ${hp?txtHorario(hp).replace(/ /g,''):tu.inicio+'-'+tu.fim}`:`${dd} ${p.d}: —`;
       }).join(' | ')+'\n';
     });
     t+='\n';
@@ -7822,7 +8026,7 @@ function dadosFech(c){
     if(ehAfast(v)){afa++;continue;}
     if(v==='F'||v==='FER'){folg++;continue;}
     if(!ehTurno(v))continue;              /* dia nao montado */
-    trab++;hs+=turnoDe(v)?.horas||0;
+    trab++;hs+=horasNoDia(c.id,v,mesAtivo,d);
     if(dsem(d)===6)dom++;
     const f=feriadoNoDia(d);
     if(f&&f.tipo!=='facultativo')fer++;
@@ -7833,8 +8037,9 @@ function dadosFech(c){
     if(af===dias.length)return a;
     return a+(c.jornada||D.cfg.jornada)*((dias.length-af)/7);
   },0);
+  const sai=difSaidasMes(c.id,mesAtivo);
   return {trab,hs:h1(hs),folg,dom,fer,fal,afa,prev:h1(prev),
-    dif:h1(hs-prev), banco:bancoAcumulado(c.id,mesAtivo)};
+    dif:h1(hs-prev), sai:sai.dias?h1(sai.min/60):0, saiDias:sai.dias, banco:bancoAcumulado(c.id,mesAtivo)};
 }
 /* A tela da caixinha. Dois estados, de propósito:
    - sem valor lançado, mostra a FATIA EM PORCENTAGEM. Isso já funciona hoje,
@@ -8059,20 +8264,22 @@ function renderFech(){
   let h=`<table><thead><tr><th>Colaborador</th>
     <th style="text-align:center">Dias<br>trabalhados</th><th style="text-align:center">Horas<br>previstas</th>
     <th style="text-align:center">Horas<br>escaladas</th><th style="text-align:center">Diferença</th>
+    <th style="text-align:center" title="Soma das saídas anotadas pelo RH: + saiu depois do planejado, − saiu antes">Saídas<br>anotadas</th>
     <th style="text-align:center">Folgas</th><th style="text-align:center">Domingos</th>
     <th style="text-align:center">Feriados</th><th style="text-align:center">Faltas</th>
     <th style="text-align:center">Afastado</th></tr></thead><tbody>`;
   let T={trab:0,prev:0,hs:0,dif:0,fal:0,afa:0};
   D.setores.forEach(st=>{
     const time=D.colaboradores.filter(c=>c.setorId===st.id);if(!time.length)return;
-    h+=`<tr class="sep"><td colspan="10"><span class="ponto" style="background:${st.cor}"></span> ${esc(st.nome)}</td></tr>`;
+    h+=`<tr class="sep"><td colspan="11"><span class="ponto" style="background:${st.cor}"></span> ${esc(st.nome)}</td></tr>`;
     time.forEach(c=>{
       const x=dadosFech(c);
-      T.trab+=x.trab;T.prev+=x.prev;T.hs+=x.hs;T.dif+=x.dif;T.fal+=x.fal;T.afa+=x.afa;
+      T.trab+=x.trab;T.prev+=x.prev;T.hs+=x.hs;T.dif+=x.dif;T.fal+=x.fal;T.afa+=x.afa;T.sai=(T.sai||0)+x.sai;
       h+=`<tr><td><b>${esc(c.nome)}</b><br><span style="font-size:10px;color:var(--fraco)">${esc(c.cargo)||'—'}</span></td>
         <td style="text-align:center">${x.trab}</td><td style="text-align:center">${x.prev}h</td>
         <td style="text-align:center"><b>${x.hs}h</b></td>
         <td style="text-align:center"><b class="${x.dif>0.05?'alerta':(x.dif<-0.05?'ruim':'ok')}">${x.dif>0?'+':''}${x.dif}h</b></td>
+        <td style="text-align:center">${x.saiDias?`<b class="${x.sai>0.05?'alerta':(x.sai<-0.05?'ruim':'ok')}">${x.sai>0?'+':''}${x.sai}h</b><br><span style="font-size:9px;color:var(--fraco)">${x.saiDias} dia(s)</span>`:'—'}</td>
         <td style="text-align:center">${x.folg}</td><td style="text-align:center">${x.dom}</td>
         <td style="text-align:center">${x.fer||'—'}</td>
         <td style="text-align:center">${x.fal?'<b class="ruim">'+x.fal+'</b>':'—'}</td>
@@ -8083,6 +8290,7 @@ function renderFech(){
     <td style="text-align:center"><b>${T.trab}</b></td><td style="text-align:center"><b>${h1(T.prev)}h</b></td>
     <td style="text-align:center"><b>${h1(T.hs)}h</b></td>
     <td style="text-align:center"><b class="${T.dif>0.05?'alerta':'ok'}">${T.dif>0?'+':''}${h1(T.dif)}h</b></td>
+    <td style="text-align:center"><b>${T.sai?(T.sai>0?'+':'')+h1(T.sai)+'h':'—'}</b></td>
     <td colspan="3"></td><td style="text-align:center"><b>${T.fal||'—'}</b></td>
     <td style="text-align:center"><b>${T.afa||'—'}</b></td></tr></tfoot></table>
     <p style="margin-top:10px;font-size:12px;color:var(--fraco)">Horas previstas descontam semanas de afastamento.
@@ -8127,10 +8335,10 @@ function pedirAjusteBanco(cid){
 }
 function baixarFechamento(){
   const linhas=[['Setor','Colaborador','Função','Dias trabalhados','Horas previstas','Horas escaladas',
-    'Diferença','Folgas','Domingos','Feriados','Faltas','Dias afastado','Banco acumulado']];
+    'Diferença','Saídas anotadas (h)','Dias com saída anotada','Folgas','Domingos','Feriados','Faltas','Dias afastado','Banco acumulado']];
   D.setores.forEach(st=>D.colaboradores.filter(c=>c.setorId===st.id).forEach(c=>{
     const x=dadosFech(c);
-    linhas.push([st.nome,c.nome,c.cargo||'',x.trab,x.prev,x.hs,x.dif,x.folg,x.dom,x.fer,x.fal,x.afa,x.banco]);
+    linhas.push([st.nome,c.nome,c.cargo||'',x.trab,x.prev,x.hs,x.dif,x.sai,x.saiDias,x.folg,x.dom,x.fer,x.fal,x.afa,x.banco]);
   }));
   const csv='\ufeff'+linhas.map(l=>l.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(';')).join('\n');
   const a=document.createElement('a');
