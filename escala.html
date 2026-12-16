@@ -2393,6 +2393,7 @@ function addAjusteBanco(cid,horas,obs){
 function iniMin(d,t){const[h,m]=(t.inicio||'0:0').split(':').map(Number);return (d-1)*1440+h*60+m;}
 function fimMin(d,t){return iniMin(d,t)+presenca(t)*60;}
 function falhasInterjornada(cid){
+  if(porApp(cid))return [];
   const out=[], n=nDias();
   for(let d=1;d<n;d++){
     if(!trabalha(cid,d)||!trabalha(cid,d+1))continue;
@@ -2404,6 +2405,7 @@ function falhasInterjornada(cid){
   return out;
 }
 function respeita11h(cid,d,t){
+  if(porApp(cid))return true;
   t=(t&&turnoEf(cid,d,t.id))||t;
   const vA=d>1?getE(cid,d-1):null;
   if(vA&&vA!=='F'&&vA!=='FER'&&!ehAfast(vA)){
@@ -2481,6 +2483,7 @@ function domPonte(cid){
   let run=0; dp.forEach(x=>{run=ehTurno(ponteEm(cid,x))?run+1:0;}); return run;
 }
 function domSeg(cid){
+  if(porApp(cid))return 0;
   let run=domPonte(cid),max=0;
   mesesAte(mesAtivo).forEach(ym=>domingosDoMes(ym).forEach(dia=>{
     if(trabalhouEm(cid,dia)){run++;if(ym===mesAtivo&&run>max)max=run;}
@@ -2495,6 +2498,7 @@ function domSeg(cid){
    é o caso comum na virada do ano — o botão folgava um domingo lá no fim e o
    aviso continuava aceso: a pessoa perdia o domingo e o problema ficava. */
 function domingoAFolgar(c){
+  if(porApp(c))return null;
   const lim=limDom(c);
   let run=domSegEntrada(c.id);
   for(let d=1;d<=nDias();d++){
@@ -2530,7 +2534,12 @@ function seqEntrada(cid){
   }
   return run;
 }
-function maiorSeq(c){let at=seqEntrada(c),mx=0;
+/* 16/12: vaga coberta por app/terceirizado — cada dia pode ser uma pessoa diferente
+   (ex.: limpeza por app de diaristas). Conta na cobertura, mas as regras que
+   são da PESSOA (dias seguidos, folgas da semana, domingos, 11h, jornada) não valem. */
+const porApp=c=>{const x=typeof c==='string'?colabDe(c):c; return !!x&&!!x.porApp;};
+const _EQtodos=()=>EQ();
+function maiorSeq(c){if(porApp(c))return 0;let at=seqEntrada(c),mx=0;
   for(let d=1;d<=nDias();d++){if(trabalha(c,d)){at++;if(at>mx)mx=at;}else at=0;}
   return mx;}
 function fdsTrab(c){let n=0;for(let d=1;d<=nDias();d++){const w=dsem(d);if((w===5||w===6)&&trabalha(c,d))n++;}return n;}
@@ -3088,6 +3097,7 @@ function _fimAbs(t){const i=_min(t.inicio),f=_min(t.fim);return f<=i?f+1440:f;}
 /* o turno tid no dia d respeita 11h de descanso com o dia anterior e o seguinte? */
 function descansoOk(cid,d,tid){
   const t=turnoDe(tid); if(!t)return false;
+  if(porApp(cid))return true;
   const a=d>1?turnoDe(getE(cid,d-1)):null, b=d<nDias()?turnoDe(getE(cid,d+1)):null;
   if(a&&(1440+_min(t.inicio))-_fimAbs(a)<660)return false;
   if(b&&(1440+_min(b.inicio))-_fimAbs(t)<660)return false;
@@ -3118,17 +3128,18 @@ function alocarFolguistas(dias,soIds){
       const ds=sem.filter(Boolean); if(!ds.length)return;
       /* quantos dias trabalha nesta semana: semana cheia = 7 − folgas; semana
          partida na virada do mês = proporcional */
-      const nTrab=Math.max(0,ds.length-Math.round(fmin*ds.length/7));
+      const nTrab=porApp(c)?ds.length:Math.max(0,ds.length-Math.round(fmin*ds.length/7));
       const livres=ds.filter(d=>mexe(d)&&!ehMan(c.id,d)&&!afastadoNoDia(c.id,d));
       let ja=ds.filter(d=>!livres.includes(d)&&ehTurno(getE(c.id,d))).length;
       const dom=ds.find(d=>dsem(d)===6);
-      const proibeDom=dom&&livres.includes(dom)&&domSeguidos>=limDom(c);
+      const proibeDom=!porApp(c)&&dom&&livres.includes(dom)&&domSeguidos>=limDom(c);
       /* escolhe os dias de maior furo; empate vai para o fim de semana */
       const ordem=livres.filter(d=>!(proibeDom&&d===dom)).map(d=>({d,f:melhorFuro(c,d)}))
         .sort((a,b)=>(b.f?.def??-9)-(a.f?.def??-9)||dsem(b.d)-dsem(a.d));
       for(const o of ordem){
         if(ja>=nTrab)break;
         const f=melhorFuro(c,o.d); if(!f)continue;
+        if(porApp(c)&&f.def<=0)continue;      /* app: só chama quando falta gente */
         setE(c.id,o.d,f.tid,false); if(!cobreMan(mesAtivo,c.id,o.d))setCobreEm(mesAtivo,c.id,o.d,f.sid,false); ja++;
       }
       if(dom)domSeguidos=ehTurno(getE(c.id,dom))?domSeguidos+1:0;
@@ -4038,6 +4049,7 @@ function candidatosCobrir(sid,dia,tid){
     });
 }
 function analisar(){
+  const EQ=()=>_EQtodos().filter(c=>!porApp(c));   /* regras da pessoa não valem para vaga por app */
   const S=[];
   if(!EQ().length){SUG=S;return S;}
   const sems=semanas(), n=nDias();
@@ -5638,7 +5650,7 @@ function conferenciaImpressao(){
   const lista=a=>a.slice(0,5).join(', ')+(a.length>5?` e mais ${a.length-5}`:'');
   const fora=foraDoPadrao().filter(x=>noRecorte(x.c));
   if(fora.length)itens.push(`• ${fora.length} pessoa(s) fora do limite (dias seguidos, domingos ou folgas): ${lista(fora.map(x=>curto(x.c.nome)))}`);
-  const bur=EQ().filter(c=>noRecorte(c)&&!c.cobertura&&c.naEscala!==false).filter(c=>{
+  const bur=EQ().filter(c=>noRecorte(c)&&!c.cobertura&&!porApp(c)&&c.naEscala!==false).filter(c=>{
     let t=false,v=false;for(let d=1;d<=nDias();d++){const x=getE(c.id,d);if(ehTurno(x))t=true;else if(!afastadoNoDia(c.id,d)&&naoMontado(x))v=true;}
     return t&&v;});
   if(bur.length)itens.push(`• ${bur.length} pessoa(s) com dia sem marcação: ${lista(bur.map(c=>curto(c.nome)))}`);
@@ -7013,7 +7025,7 @@ function renderGrade(){
       h+=`<tr data-cid="${c.id}"${foraCob?' class="fora-cob"':''}${extra?' data-extra="'+st.id+'"':''}><td style="position:sticky;left:0;background:var(--branco);z-index:1;padding:4px 8px"
         title="${esc(c.nome)} · ${esc(c.cargo)||'—'}${foraCob?' · FORA DA COBERTURA: aparece na grade para cobrir folga, mas não conta como gente do turno'+(c.alocadoEm?' (alocado em '+esc(c.alocadoEm)+')':''):''}">
         <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px${(horarioLigado(c)||temPostoCal(c))?';cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px':''}"${temPostoCal(c)?` onclick="abrirPostosCal('${c.id}')" title="Clique para ver e escolher o posto de ${esc(c.nome)} em cada dia do mês"`:horarioLigado(c)?` onclick="abrirHorario('${c.id}')" title="Clique para ver ou mudar o horário semanal de ${esc(c.nome)}"`:''}>${temPostoCal(c)?'<span style="font-size:11px">📅</span> ':''}${horarioLigado(c)?(temHorario(c)?'⏱ ':'<span style="color:var(--terracota)">⏱</span> '):''}${esc(c.nome)}</b>
-        <span style="font-size:10px;color:var(--fraco);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${extra?`<b style="color:var(--azul)">↪ da ${esc(setorDe(c.setorId).nome.trim())}</b> · `:''}${ehFolguista(c)?(capacitadoTxt(c)?`<b style="color:#6b5b95">capacitado: ${esc(capacitadoTxt(c))}</b>`:'<b style="color:var(--terracota)">sem setor — marque no cadastro</b>'):(esc(c.cargo)||'—')}${c.regime==='fixa'?' · fixa':''}${foraCob?' <span class="tag-cob">fora da cobertura</span>':''}</span></td>`;
+        <span style="font-size:10px;color:var(--fraco);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:218px">${extra?`<b style="color:var(--azul)">↪ da ${esc(setorDe(c.setorId).nome.trim())}</b> · `:''}${porApp(c)?'<b style="color:#2b7a8a">app · várias pessoas</b> · ':''}${ehFolguista(c)?(capacitadoTxt(c)?`<b style="color:#6b5b95">capacitado: ${esc(capacitadoTxt(c))}</b>`:'<b style="color:var(--terracota)">sem setor — marque no cadastro</b>'):(esc(c.cargo)||'—')}${c.regime==='fixa'?' · fixa':''}${foraCob?' <span class="tag-cob">fora da cobertura</span>':''}</span></td>`;
       for(let d=1;d<=n;d++){
         const v=getE(c.id,d), fal=faltou(c.id,d), af=ehAfast(v)?TIPOS_AF[v.slice(3)]:null;
         const cls=fal?'falta':(af?'fer':(v==='F'?'f':(v==='FER'?'fer':'')));
@@ -7136,6 +7148,7 @@ function mesCurto(c,ym){
   return f<min?{tem:f,min}:null;
 }
 function semanaJulgavel(c,sem,ym){
+  if(porApp(c))return false;             /* vaga por app: várias pessoas, sem folga semanal a conferir */
   if(regimeComp())return false;          /* compensacao: quem julga e' o mes (mesCurto) */
   const comp=semanaCompleta(sem,ym);
   if(!comp.length)return false;
@@ -7429,7 +7442,7 @@ function renderEscAvisos(){
   /* mes comecado com buraco: tem turno, mas sobrou dia sem marcar. Esse dia
      tira a semana do julgamento — entao precisa aparecer, senao a semana
      some da conferencia em silencio. */
-  const buracos=EQ().filter(c=>!c.cobertura&&c.naEscala!==false&&!semEscala.includes(c)).map(c=>{
+  const buracos=EQ().filter(c=>!c.cobertura&&!porApp(c)&&c.naEscala!==false&&!semEscala.includes(c)).map(c=>{
     const ds=[];for(let d=1;d<=nDias();d++)if(!afastadoNoDia(c.id,d)&&naoMontado(getE(c.id,d)))ds.push(d);
     return {c,ds};}).filter(x=>x.ds.length);
   const avisoBur=buracos.length
@@ -7768,6 +7781,8 @@ function formColab(id){
             ?postosDe(x.id).map(pp=>`<label style="text-transform:none;font-weight:400;display:flex;align-items:center;gap:5px;margin:0"><input type="checkbox" class="f-ext" value="${x.id}|${pp.id}" ${(ehSetorFolg(c.setorId)?(c.cobreOk||[]):(c.setoresExtras||[])).includes(x.id)&&(!(c.postosOk||[]).length||c.postosOk.includes(pp.id))?'checked':''}> ${esc(pp.nome)}</label>`).join('')
             :`<label style="text-transform:none;font-weight:400;display:flex;align-items:center;gap:5px;margin:0"><input type="checkbox" class="f-ext" value="${x.id}" ${(ehSetorFolg(c.setorId)?(c.cobreOk||[]):(c.setoresExtras||[])).includes(x.id)?'checked':''}> ${esc(x.nome.trim())}</label>`).join('')||'<span style="font-size:12px;color:var(--fraco)">nenhum outro setor</span>'}</div>
           <p style="font-size:11px;color:var(--fraco);margin-top:2px">Ex.: cozinheiro que em alguns dias vai para a Padaria/Copa. É a mesma pessoa e a mesma linha: pintar um turno na linha dele lá no outro setor quer dizer que naquele dia ele trabalha lá — sai da conta do setor dele e conta no outro. Folgas, horas e regras somam tudo junto.</p></div>
+        <div style="grid-column:1/-1"><label style="text-transform:none;font-weight:600;display:flex;gap:7px;align-items:center;font-size:13px;letter-spacing:0"><input type="checkbox" id="f-app" ${c.porApp?'checked':''}> Vaga coberta por app / terceirizado — várias pessoas</label>
+          <p style="font-size:11px;color:var(--fraco);margin-top:2px">Ex.: limpeza por app de diaristas, em que cada dia pode vir uma pessoa diferente. Conta na cobertura do setor, mas as regras feitas para uma pessoa só (máx. de dias seguidos, folgas da semana, domingos, descanso de 11h, jornada) não são cobradas desta linha.</p></div>
         <div><label>Alocado em outra casa</label>
           <select id="f-aloc" onchange="toggleCob()">
             <option value="" ${!c.alocadoEm?'selected':''}>Não — é do quadro desta casa</option>
@@ -7997,6 +8012,7 @@ function salvarColab(id){
     alocadoEm:document.getElementById('f-aloc').value,
     cobertura:!!document.getElementById('f-aloc').value,
     turnosOk:tok.length?tok:turnosDoSetor(document.getElementById('f-setor').value).map(t=>t.id), folgaFixa:ff,
+    porApp:!!document.getElementById('f-app')?.checked,
     setoresExtras:[...new Set([...document.querySelectorAll('.f-ext:checked')].map(x=>x.value.split('|')[0]))].filter(x=>x!==document.getElementById('f-setor').value)};
   /* postos do trio escolhidos no "Também trabalha em" (só para quem é de outro setor) */
   if(ehSetorFolg(dd.setorId)){ dd.cobreOk=dd.setoresExtras; dd.setoresExtras=[]; dd.postosOk=[...document.querySelectorAll('.f-ext:checked')].map(x=>x.value.split('|')[1]).filter(Boolean); }
