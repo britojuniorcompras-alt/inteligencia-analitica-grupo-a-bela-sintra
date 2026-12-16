@@ -643,12 +643,15 @@ body.imp-quadro #qg-imp{page:qg}
 .esp-nota{font-size:10px;color:var(--fraco);margin:6px 0 0}
 .esp-ass{display:flex;justify-content:space-around;gap:30px;margin-top:34px;font-size:11px;text-align:center}
 #esp-imp{display:none}
+/* 16/12: a folha em pé vale SÓ para o espelho — antes este @page estava solto
+   dentro do @media print e virava a folha de TODAS as escalas (saíam cortadas) */
+@page esp{size:A4 portrait;margin:9mm 10mm}
+body.imp-espelho #esp-imp{page:esp}
 @media print{
   body.imp-espelho>*:not(#esp-imp){display:none!important}
   body.imp-espelho #esp-imp{display:block!important}
   body.imp-espelho .espelho{page-break-after:always;break-after:page}
   body.imp-espelho .espelho:last-child{page-break-after:auto;break-after:auto}
-  @page{size:A4 portrait;margin:9mm 10mm}
   body.imp-espelho{font-size:8pt}
   body.imp-espelho .espelho{margin:0}
   body.imp-espelho .esp-cab{margin-bottom:4px;font-size:8pt}
@@ -825,6 +828,12 @@ body.modo-mao #pincel{opacity:.3;pointer-events:none;filter:grayscale(1)}
   .cel button.man{border-bottom:2px solid #c1663f!important}
   td.ativa,th.ativa,td.hoje-col,th.hoje-col{background-color:transparent!important;border-bottom-width:1px!important}
   #box-cob{display:none!important}
+  /* 16/12: linhas de postos/"vindos de fora" (trio) não podem alargar os dias —
+     com "HELIO/JOAO" numa célula, os dias 29–31 caíam fora da folha */
+  #grade tr.pst-linha td:not(:first-child){max-width:0;white-space:normal!important;overflow-wrap:anywhere;word-break:break-all;font-size:5.5px!important;line-height:1.05;padding:0 1px!important}
+  #grade tr.pst-linha td:first-child{font-size:7px!important}
+  #grade tr.pst-linha.so-tela{display:none!important}
+  #grade .cel button .pst{font-size:5px!important;padding:0 1px!important}
   body.imp-grade #box-cartoes{display:none!important}
   /* duas folhas: a grade sai como sempre e a folha de folgas vem depois,
      em pagina nova. Nao escondo nada da grade — ela e' a folha 1. */
