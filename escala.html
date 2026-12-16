@@ -3724,7 +3724,9 @@ function gerarSemana(){
 function limparMes(){
   if(barrarProtegido(mesAtivo))return;
   if(!confirm('Apagar a escala inteira de '+rotMes()+', inclusive os ajustes manuais?'))return;
-  delete D.escalaMes[mesAtivo];delete D.manuais[mesAtivo];salvar();renderTudo();
+  delete D.escalaMes[mesAtivo];delete D.manuais[mesAtivo];
+  ['postoMes','postoMan','cobreMes','cobreMan'].forEach(k=>{if(D[k])delete D[k][mesAtivo];});
+  salvar();renderTudo();
 }
 
 /* ============ motor de análise ============ */
@@ -3971,7 +3973,7 @@ function analisar(){
   }
 
   /* 4. sem sexo no cadastro */
-  const semSexo=EQ().filter(c=>!c.sexo&&noRodizio(c));
+  const semSexo=EQ().filter(c=>!c.sexo&&noRodizio(c)&&!/a contratar/i.test(c.nome));
   if(semSexo.length){
     /* um ou dois em branco é um lembrete; metade da casa em branco significa
        que a regra do art. 386 está desligada para o restaurante inteiro, e
@@ -4084,7 +4086,7 @@ function analisar(){
      sem alvo e um dia sem gente aparece como dia tranquilo. Nesse caso vira
      um aviso só, crítico, em vez de oito avisos pequenos. */
   {
-    const comGente=D.setores.filter(st=>EQ().some(c=>c.setorId===st.id));
+    const comGente=D.setores.filter(st=>!st.folguistas&&EQ().some(c=>c.setorId===st.id));
     const mudos=comGente.filter(st=>{
       let soma=0;for(let w=0;w<7;w++)turnosDoSetor(st.id).forEach(t=>soma+=getDem(st.id,w,t.id));
       return !soma;
@@ -4159,24 +4161,43 @@ function otimizarSetor(sid){
   }
   return movidas;
 }
+/* depois de mexer em quem trabalha (otimizar, sugestão, cópia, pincel), o dia
+   de alguém do grupo pode ficar sem posto e o do folguista sem setor. Completa
+   só o que faltou, sem refazer o que já estava certo nem o que foi à mão.
+   Em mês protegido ou de horários fechados não faz nada (e não avisa). */
+function completarPostos(){
+  if(mesProtegido(mesAtivo)||(typeof horFechado==='function'&&horFechado(mesAtivo)))return;
+  try{
+    EQ().filter(c=>typeof ehFolguista==='function'&&ehFolguista(c)).forEach(c=>{
+      for(let d=1;d<=nDias();d++){ if(!ehTurno(getE(c.id,d))||cobreNoDia(c.id,d))continue;
+        const f=melhorFuro(c,d); if(f&&f.def>0)setCobreEm(mesAtivo,c.id,d,f.sid,false); }
+    });
+    D.setores.filter(s=>ehGrupo(s.id)).forEach(s=>{
+      const dias=[]; for(let d=1;d<=nDias();d++){
+        if(timeGrupoDia(s.id,d).some(c=>ehTurno(getE(c.id,d))&&!faltou(c.id,d)&&!postosNoDia(c.id,d).length))dias.push(d);}
+      if(dias.length)distribuirPostos(s.id,dias);
+    });
+  }catch(e){console.error('completarPostos',e);}
+}
 function otimizar(){
   if(!EQ().length)return alert('Cadastre a equipe primeiro.');
   const antes=D.setores.reduce((a,s)=>a+custoSetor(s.id),0);
-  let m=0;D.setores.forEach(s=>{m+=otimizarSetor(s.id)||0;});
-  corrigirSequencias();salvar();renderTudo();
+  /* o setor de folguistas não tem necessidade própria: otimizar ali só embaralharia os dias deles */
+  let m=0;D.setores.forEach(s=>{if(!s.folguistas)m+=otimizarSetor(s.id)||0;});
+  corrigirSequencias();completarPostos();salvar();renderTudo();
   const depois=D.setores.reduce((a,s)=>a+custoSetor(s.id),0);
   if(m)logar(`Otimização: ${m} folga(s) remanejada(s) em ${rotMes()}`);
   alert(m
     ? `${m} folga(s) remanejada(s).\n\nDesencaixe entre escala e necessidade: ${antes} → ${depois}.\nSeus ajustes manuais não foram tocados.`
     : 'Nada a remanejar: as folgas já estão nos melhores dias, ou os ajustes manuais travam as trocas possíveis.');
 }
-function aplicarSug(i){const s=SUG[i];if(s&&s.acao){s.acao();salvar();renderTudo();}}
+function aplicarSug(i){const s=SUG[i];if(s&&s.acao){s.acao();completarPostos();salvar();renderTudo();}}
 function aplicarTodas(){
   const alvo=SUG.filter(s=>s.acao&&s.seguro&&!sugOculta(s));
   if(!alvo.length)return alert('Não há correções automáticas pendentes.\n\nAs que sobraram mexem em folga ou geram hora extra: essas eu deixo para você aplicar uma a uma, olhando quem é.');
   if(!confirm(`Aplicar ${alvo.length} correção(ões)? As células que você ajustou à mão não serão alteradas.`))return;
   alvo.forEach(s=>{try{s.acao();}catch(e){}});
-  salvar();renderTudo();
+  completarPostos();salvar();renderTudo();
   alert('Correções aplicadas. Reveja a lista — corrigir um ponto pode revelar outro.');
 }
 
@@ -4247,7 +4268,7 @@ function renderHoje(){
     : (()=>{
         /* "Dia coberto" sem necessidade cadastrada é falso sossego: o app não
            tinha nada contra o que comparar. Melhor dizer a verdade. */
-        const comGente=D.setores.filter(st=>EQ().some(c=>c.setorId===st.id));
+        const comGente=D.setores.filter(st=>!st.folguistas&&EQ().some(c=>c.setorId===st.id));
         const mudos=comGente.filter(st=>!turnosDoSetor(st.id).some(t=>demDoDia(st.id,d,t.id)));
         if(mudos.length===comGente.length)
           return `<div class="nota at"><b>Não dá para dizer se o dia está coberto.</b>
@@ -4471,7 +4492,10 @@ function aplicarCopia(pares,alvos,travar,msg){
     /* afastamento é período, não estado de célula: não se copia nem se sobrescreve */
     if(ehAfast(v)||afastadoNoDia(c.id,para)){pulados++;return;}
     setE(c.id,para,v,travar);n++;
+    /* folguista: o dia copiado leva junto o setor que ele cobre */
+    if(typeof ehFolguista==='function'&&ehFolguista(c)){const sc=getCobreEm(mesAtivo,c.id,de);setCobreEm(mesAtivo,c.id,para,ehTurno(v)?sc:'',false);}
   }));
+  completarPostos();
   if(pulados)msg=(msg||'')+` · ${pulados} dia(s) de afastamento preservado(s)`;
   salvar();renderTudo();
   alert(`${n} dia(s) copiado(s)${msg?' '+msg:''}.`+(travar?'\nFicaram travados — use o pincel "Soltar do manual" para liberar.':''));
@@ -6319,6 +6343,7 @@ function clicarCel(c,d){
     if(!freioDoClique(c,d,pincel))return;
     setE(c,d,pincel,true);
   }
+  completarPostos();
   salvar();renderTudo();
 }
 /* 09/12/2026: o pincel ficou só como bolha flutuante (pedido do gerente — as
@@ -7667,7 +7692,20 @@ function salvarColab(id){
   salvar();document.getElementById('form-colab').innerHTML='';renderTudo();
 }
 function removerColab(id){
+  /* varredura 16/12: remover apagava a linha da pessoa em TODOS os meses,
+     inclusive os protegidos (janeiro/fevereiro) e os de horários fechados. */
+  const c0=colabDe(id);
+  const travados=Object.keys(D.escalaMes||{}).filter(ym=>(mesProtegido(ym)||horFechado(ym))&&Object.values(D.escalaMes[ym]?.[id]||{}).some(Boolean));
+  if(travados.length){
+    if(confirm(`${c0?.nome||'Este colaborador'} tem escala em mês protegido ou fechado (${travados.map(rotMesDe).join(', ')}). Remover apagaria esse histórico.\n\nEm vez de remover, tirar da escala daqui para a frente? (A pessoa sai das escalas novas e o histórico fica guardado.)`)){
+      if(c0){c0.naEscala=false; logar(`${c0.nome}: tirado(a) da escala (histórico mantido)`); salvar(); renderTudo();}
+    }
+    return;
+  }
   if(!confirm('Remover este colaborador?'))return;
+  ['postoMes','cobreMes'].forEach(k=>Object.values(D[k]||{}).forEach(m=>delete m[id]));
+  ['postoMan','cobreMan'].forEach(k=>Object.values(D[k]||{}).forEach(m=>Object.keys(m).forEach(x=>{if(x.startsWith(id+'-'))delete m[x];})));
+  Object.keys(D.saidas||{}).forEach(k=>{delete D.saidas[k][id]; if(!Object.keys(D.saidas[k]).length)delete D.saidas[k];});
   D.colaboradores=D.colaboradores.filter(c=>c.id!==id);
   Object.values(D.escalaMes||{}).forEach(m=>delete m[id]);
   Object.values(D.manuais||{}).forEach(m=>Object.keys(m).forEach(k=>{if(k.startsWith(id+'-'))delete m[k];}));
