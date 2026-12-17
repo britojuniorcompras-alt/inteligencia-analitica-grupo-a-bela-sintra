@@ -3415,7 +3415,8 @@ function abrirHorario(cid,aba){
       <p style="font-size:12px;color:var(--fraco);margin:0 0 6px">A base de todos os meses. Vale nos dias em que a escala põe a pessoa para trabalhar e que não têm horário próprio.</p>
       <div class="rolar"><table id="hor-tab" style="border-collapse:collapse;font-size:13px">
         <tr style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--fraco)"><th></th><th style="text-align:left;padding:2px 4px">Entrada</th><th style="text-align:left;padding:2px 4px">Saída descanso</th><th style="text-align:left;padding:2px 4px">Volta descanso</th><th style="text-align:left;padding:2px 4px">Saída</th><th style="text-align:right;padding:2px 8px">Horas</th></tr>
-        ${[0,1,2,3,4,5,6].map(w=>horLinhaSem(w,h[w])).join('')}</table></div>
+        ${[0,1,2,3,4,5,6].map(w=>horLinhaSem(w,h[w])).join('')}
+        <tr id="hor-tot-sem" style="border-top:2px solid var(--linha,#d7dde1)"><td colspan="5" style="padding:7px 8px;font-size:12px"></td><td class="hor-tot-v" style="padding:7px 8px;text-align:right;font-weight:800;white-space:nowrap;font-size:14px"></td></tr></table></div>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sec mini" onclick="horCopiarSeg()">Copiar segunda para todos</button>
         <button class="btn sec mini" onclick="horLimpar()">Limpar semana</button></div></div>
     <div id="hor-res" style="margin:10px 0 4px;font-size:13px"></div>
@@ -3446,6 +3447,17 @@ function horVoltarPadrao(d){const tr=document.querySelector(`#hor-mes tr[data-d=
 function horPrevia(){
   const sem=horLer();
   document.querySelectorAll('#hor-tab tr[data-w]').forEach(tr=>horPintaHoras(tr,sem[tr.dataset.w]));
+  /* 17/12: total da semana padrão. A pessoa não trabalha os 7 dias: com as
+     folgas da semana, a conta que vale para a jornada é a média do dia vezes os
+     dias de trabalho (7 − folgas). */
+  { const tt=document.getElementById('hor-tot-sem');
+    if(tt){ const cc=colabDe(HOR?.cid), jor=cc?.jornada||D.cfg.jornada, dt=7-(D.cfg.folgasMin||2);
+      const hs=[0,1,2,3,4,5,6].map(w=>sem[w]?calcHoras(sem[w]):0).filter(x=>x>0);
+      const soma=hs.reduce((a,b)=>a+b,0), media=hs.length?soma/hs.length:0, sem5=hs.length?(hs.length<=dt?soma:media*dt):0, dif=sem5-jor;
+      const cor=!hs.length?'var(--fraco)':dif>0.05?'#a2321c':dif<-0.05?'#b06a00':'var(--verde)';
+      tt.cells[0].innerHTML=hs.length?`<b>Total da semana</b> — ${hs.length>dt?`com ${dt} dias de trabalho e ${7-dt} folgas (média ${hm(media)}/dia)`:`${hs.length} dia(s) com horário`}
+        <span style="color:var(--fraco)"> · soma dos ${hs.length} dia(s) preenchidos: ${hm(soma)}</span>`:'<b>Total da semana</b> <span style="color:var(--fraco)">— preencha os horários</span>';
+      tt.querySelector('.hor-tot-v').innerHTML=hs.length?`<span style="color:${cor}">${hm(sem5)}</span><div style="font-size:10px;font-weight:600;color:${cor}">${Math.abs(dif)<=0.05?'fecha as '+jor+'h':dif>0?'+'+hm(dif)+' acima de '+jor+'h':hm(-dif)+' abaixo de '+jor+'h'}</div>`:'—'; } }
   /* mês: dia sem horário próprio acompanha o padrão; o próprio fica destacado */
   const c=colabDe(HOR?.cid); const j=c?.jornada||D.cfg.jornada;
   let somaSem={}, diasT=0, horasT=0;
