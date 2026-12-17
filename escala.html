@@ -7195,6 +7195,11 @@ function semanaJulgavel(c,sem,ym){
   const comp=semanaCompleta(sem,ym);
   if(!comp.length)return false;
   if(comp.some(p=>!p.fora&&afastadoNoDia(c.id,p.d)))return false;
+  /* 17/12: férias marcadas com o pincel (FÉ) valem como afastamento — semana com
+     férias não cobra as 2 folgas: o descanso semanal já está dentro das férias
+     (CLT art. 130). Antes o Valdemir, de férias 2–10/01, aparecia "fora do limite"
+     com 0 folga na semana 4–10. */
+  if(comp.some(p=>valorEm(c.id,p)==='FER'))return false;
   /* dia nao montado — inclusive dia antes do inicio sem ponte preenchida:
      nao da' para dizer que faltou folga nem que sobrou */
   if(comp.some(p=>naoMontado(valorEm(c.id,p))))return false;
