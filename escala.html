@@ -1423,6 +1423,7 @@ function carregar(){
 
   /* fotografia do que existia antes desta sessão, para desfazer acidentes */
   try{
+    limparBackupsVelhos(3);
     localStorage.setItem('abs_bak_sessao',raw);
     const hoje='abs_bak_'+new Date().toISOString().slice(0,10);
     if(!localStorage.getItem(hoje))localStorage.setItem(hoje,raw);
@@ -1723,11 +1724,31 @@ async function gravarNuvem(silencioso){
 }
 
 let tSalvar=null;
+/* 17/12: as cópias diárias (abs_bak_AAAA-MM-DD) se acumulavam para sempre e
+   lotaram o espaço do navegador (10 MB, dividido com os outros apps do mesmo
+   endereço). Fica só a(s) mais recente(s); o banco do grupo é a cópia principal. */
+function limparBackupsVelhos(manter){
+  try{
+    const ks=[]; for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i); if(/^abs_bak_\d{4}-\d{2}-\d{2}$/.test(k))ks.push(k);}
+    ks.sort().reverse().slice(manter).forEach(k=>localStorage.removeItem(k));
+  }catch(e){}
+}
+let AVISOU_CHEIO=false;
 function salvar(){
   if(TRAVA_SALVAR)return;   /* leitura falhou: não grava por cima do que está salvo */
   SUJO=true;
-  try{localStorage.setItem('abs_escalas_v1',JSON.stringify(D));}
-  catch(e){alert('Não consegui salvar — armazenamento cheio ou bloqueado.');}
+  const txt=JSON.stringify(D);
+  try{localStorage.setItem('abs_escalas_v1',txt);}
+  catch(e){
+    /* espaço cheio: libera as cópias antigas e tenta de novo */
+    let ok=false;
+    try{limparBackupsVelhos(1);localStorage.removeItem('abs_bak_antes_versao');localStorage.removeItem('abs_bak_antes_restauro');localStorage.setItem('abs_escalas_v1',txt);ok=true;}catch(_){}
+    if(!ok){ try{limparBackupsVelhos(0);localStorage.setItem('abs_escalas_v1',txt);ok=true;}catch(_){} }
+    /* ainda cheio (o espaço é dividido com os outros apps): o banco do grupo
+       continua recebendo tudo — aviso uma vez só, sem travar cada clique */
+    if(!ok&&!AVISOU_CHEIO){AVISOU_CHEIO=true;
+      avisarNuvem('O espaço deste navegador está cheio (outros apps do mesmo endereço ocupam quase tudo). A escala continua sendo salva no banco do grupo normalmente.');}
+  }
   clearTimeout(tSalvar);
   tSalvar=setTimeout(()=>gravarNuvem(true),900);   /* agrupa rajadas de edição */
 }
