@@ -2557,7 +2557,7 @@ function _semAuto(sid){const s=setorDe(sid);if(s&&s.cobAuto)delete s.cobAuto;}
 function setDem(s,w,t,v){
   D.demanda[s]=D.demanda[s]||{};D.demanda[s][w]=D.demanda[s][w]||{};
   D.demanda[s][w][t]=Math.max(0,+v||0);_semAuto(s);salvar();renderTudo();}
-function escalados(s,d,t){return EQ().filter(c=>c.setorId===s&&c.contaCob!==false&&getE(c.id,d)===t&&!faltou(c.id,d)&&!(D.cobreMes?.[mesAtivo]?.[c.id]?.[d]&&cobreNoDia(c.id,d))).length+folgCobrindo(s,d,t);}
+function escalados(s,d,t){return EQ().filter(c=>c.setorId===s&&c.contaCob!==false&&getE(c.id,d)===t&&!faltou(c.id,d)&&!cobreNoDia(c.id,d)).length+folgCobrindo(s,d,t);}
 /* num feriado, a necessidade do dia pode seguir a de domingo */
 function demDoDia(sid,d,tid){
   if(D.cfg.feriadoComoDomingo&&feriadoNoDia(d)&&feriadoNoDia(d).tipo!=='facultativo')
@@ -3083,7 +3083,11 @@ const cobreMan=(ym,cid,d)=>!!D.cobreMan?.[ym]?.[cid+'-'+d];
 function cobreNoDia(cid,d){
   const c=colabDe(cid); if(!c)return '';
   if(!ehTurno(getE(cid,d)))return '';
-  const sid=getCobreEm(mesAtivo,cid,d);
+  let sid=getCobreEm(mesAtivo,cid,d);
+  /* varredura 16/12: folguista capacitado para UM setor só, com turno e sem
+     setor marcado no dia (ex.: Folguista 4 da limpeza em janeiro) — o dia é
+     desse setor. Antes o dia não contava em lugar nenhum. Só leitura: não grava. */
+  if(!sid&&ehFolguista(c)&&(c.cobreOk||[]).length===1)sid=c.cobreOk[0];
   if(!sid||sid===c.setorId)return '';
   return D.setores.some(s=>s.id===sid)?sid:'';
 }
@@ -3092,8 +3096,9 @@ const emprestadoDia=(c,d)=>!!c&&!ehFolguista(c)&&!!cobreNoDia(c.id,d);
 function folgCobrindo(s,d,t){
   /* 16/12: conta em qualquer setor que o folguista esteja cobrindo (à mão ou
      automático). "Usar folguista" só diz onde o encaixe AUTOMÁTICO pode ir. */
-  const cm=D.cobreMes?.[mesAtivo]; if(!cm)return 0;
-  let n=0; for(const cid in cm){ if(cm[cid][d]!==s)continue; const c=colabDe(cid);
+  const cm=D.cobreMes?.[mesAtivo]||{};
+  const ids=new Set(Object.keys(cm)); EQ().forEach(c=>{if(ehFolguista(c)&&(c.cobreOk||[]).length===1&&c.cobreOk[0]===s)ids.add(c.id);});
+  let n=0; for(const cid of ids){ const c=colabDe(cid);
     if(c&&EQ().includes(c)&&c.contaCob!==false&&getE(cid,d)===t&&!faltou(cid,d)&&cobreNoDia(cid,d)===s)n++; }
   return n;
 }
@@ -3771,7 +3776,7 @@ function htmlEspelho(c){
   const fechado=horFechado(mesAtivo);
   let h=`<div class="espelho" data-cid="${c.id}">
     <div class="esp-cab"><div><b style="font-size:15px">${esc(c.nome)}</b><br><span>${esc(c.cargo||'')} · ${esc(s.nome.trim())} · jornada ${jor}h/semana</span></div>
-      <div style="text-align:right"><b>Espelho de horários</b><br><span>${esc(rotMes())}${typeof nomeCasa==='function'&&nomeCasa()?' · '+esc(nomeCasa()):''}</span></div></div>
+      <div style="text-align:right"><b>Espelho de horários</b><br><span>${esc(rotMes())}${' · a bela Sintra'}</span></div></div>
     <table class="esp-tab"><thead><tr><th>Dia</th><th>Escala</th><th>Entrada</th><th>Saída desc.</th><th>Volta desc.</th><th>Saída<br>planejada</th><th>Saída<br>real</th><th>Diferença</th><th>Horas</th></tr></thead><tbody>`;
   let somaSem=0, nSem=0;
   semanas().forEach((sm,i)=>{
@@ -5698,9 +5703,14 @@ function imprimirAgora(){
   }
   FILTRO = (quem==='todos'||quem.indexOf(':')<0)
     ? null : {tipo:quem.split(':')[0], id:quem.split(':')[1]};
+  /* varredura 16/12: com um setor aberto na tela ("Ver: Trio"), "De quem: Todos"
+     imprimia só esse setor, com o cabeçalho dizendo "todos os setores". Na
+     impressão vale o "De quem"; o setor da tela volta depois. */
+  const _visAntes=D.cfg.setorVisivel; D.cfg.setorVisivel='';
+  const _voltaVis=()=>{D.cfg.setorVisivel=_visAntes;};
   {const itens=conferenciaImpressao();
    if(itens.length&&!confirm(`Antes de imprimir ${rotMes()}, o app achou:\n\n${itens.join('\n')}\n\nImprimir assim mesmo?`)){
-     FILTRO=null; renderTudo(); return;}}
+     FILTRO=null; _voltaVis(); renderTudo(); return;}}
   paginaPara(papel);
   document.body.className='';
   if(modo==='r7'){
@@ -5734,7 +5744,7 @@ function imprimirAgora(){
         +'\n\nEscolher um setor em "De quem" resolve.';
       av+='\n\nSe quiser menos papel, há modelos mais enxutos na mesma lista — '
         +'"mês inteiro em lista" e "só os números".\n\nImprimir assim mesmo?';
-      if(!confirm(av)){document.body.className='';return;}
+      if(!confirm(av)){document.body.className='';FILTRO=null;_voltaVis();renderTudo();return;}
     }
     document.body.classList.add('imp-relato');
   }else if(modo==='q1'||modo==='q2'){
@@ -5748,7 +5758,7 @@ function imprimirAgora(){
   renderTudo();
   setTimeout(()=>{
     window.print();
-    FILTRO=null;document.body.className='';paginaPara('A4 landscape');renderTudo();
+    FILTRO=null;_voltaVis();document.body.className='';paginaPara('A4 landscape');renderTudo();
   },120);
 }
 
@@ -7544,7 +7554,8 @@ function renderCartoes(){
       <span><i class="q fe"></i>férias / afastado</span>
       <span><i class="q sv"></i>sem escala</span></div>`
   +setoresVis().map(st=>{
-    const time=timeDe(st.id);if(!time.length)return'';
+    /* varredura 16/12: no setor Folguistas, só os capacitados para o setor impresso (antes os da limpeza saíam nos cartões do trio) */
+    const time=st.folguistas?timeGrade(st.id):timeDe(st.id);if(!time.length)return'';
     return `<div style="margin-bottom:16px"><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--azul);margin-bottom:9px"><span class="ponto" style="background:${st.cor}"></span> ${esc(st.nome)}${ehGrupo(st.id)?`<span style="text-transform:none;letter-spacing:0;font-weight:500;font-size:11px;color:var(--fraco);margin-left:10px">postos: ${postosDe(st.id).map(p=>`<b style="color:${p.cor}">${esc(p.sigla)}</b> ${esc(p.nome)}`).join(' · ')} · <b>A›B</b> = dia dividido</span>`:''}</h3>
     <div class="grade g3">${time.map(c=>{
       let nt=0,nf=0,na=0,nv=0;
@@ -9557,9 +9568,14 @@ function renderCab(){
   /* "semana 1-3" no cabecalho so' faz sentido quando o que sai no papel e'
      daquela semana. Nos cartoes do mes e no relatorio era informacao velha
      colada numa folha que fala do mes inteiro. */
-  const porSemana=!/imp-(cartoes|relato|folhas)/.test(document.body.className);
-  el.innerHTML=`<b>a bela Sintra · Escala ${esc(alvo)} — ${esc(rotMes())}${(porSemana&&ds.length)?' · semana '+ds[0]+'–'+ds[ds.length-1]:''}</b>
-    <span>Jornada ${D.cfg.jornada}h · ${D.colaboradores.length} colaboradores · emitido em ${new Date().toLocaleDateString('pt-BR')}</span>`;
+  /* varredura 16/12: todos os modos do painel imprimem o MÊS (ou a quinzena);
+     "semana 1–3" no cabeçalho da grade do mês era informação errada. A semana
+     só aparece na impressão direta do navegador, sem modo escolhido. */
+  const cls=document.body.className, porSemana=!/imp-/.test(cls);
+  const quinz=/imp-q1/.test(cls)?' · dias 1–15':/imp-q2/.test(cls)?' · dias 16–'+nDias():'';
+  const nPess=!FILTRO?EQ().length:FILTRO.tipo==='setor'?EQ().filter(c=>c.setorId===FILTRO.id).length:1;
+  el.innerHTML=`<b>a bela Sintra · Escala ${esc(alvo)} — ${esc(rotMes())}${quinz}${(porSemana&&ds.length)?' · semana '+ds[0]+'–'+ds[ds.length-1]:''}</b>
+    <span>Jornada ${D.cfg.jornada}h · ${nPess} ${nPess===1?'colaborador':'colaboradores'} · emitido em ${new Date().toLocaleDateString('pt-BR')}</span>`;
 }
 
 /* ============ render geral ============ */
