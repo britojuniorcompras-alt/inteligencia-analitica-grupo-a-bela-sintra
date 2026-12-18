@@ -614,6 +614,28 @@ body.pincel-lado #visual,body.pincel-lado #box-leg{margin-left:150px}
   body.imp-quadro .qg-tab th,body.imp-quadro .qg-tab td.qg-furo,body.imp-quadro .qg-tab .qg-l,body.imp-quadro .qg-cor{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 @page qg{size:A4 landscape;margin:7mm}
+/* calendário individual impresso (18/12) */
+.cp-pag{break-after:page;page-break-after:always;font-family:inherit;color:#1b2a33}
+.cp-pag:last-child{break-after:auto;page-break-after:auto}
+.cp-cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1b2a33;padding-bottom:4px;margin-bottom:5px}
+.cp-nome{font-size:15pt;font-weight:800}
+.cp-mes{font-size:13pt;font-weight:800}
+.cp-sub{font-size:8.5pt;color:#4a5a63}
+.cp-grade{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cp-hd{text-align:center;font-size:8pt;font-weight:700;text-transform:uppercase;background:#e8f0f5;padding:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cp-d{border:1px solid #9aa7ae;border-radius:5px;min-height:27mm;padding:2px 4px;font-size:8pt;line-height:1.2;break-inside:avoid}
+.cp-d.cp-vz{border:none}
+.cp-d.cp-dom{background:#fbf1ed;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cp-d.cp-folga{background:#f1f3f4;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cp-d.cp-fer{background:#fdf3dc;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cp-n{font-size:12pt;font-weight:800;display:flex;justify-content:space-between;align-items:baseline}
+.cp-n span{font-size:7pt;font-weight:600;color:#7a8890;text-transform:uppercase}
+.cp-st{font-size:10pt;font-weight:800;color:#6a7a82;text-align:center;margin-top:4mm;letter-spacing:.5px}
+.cp-t{font-size:8pt}
+.cp-h{font-size:8.5pt;font-weight:700}
+.cp-onde{color:#fff;font-weight:800;font-size:9pt;border-radius:4px;padding:1px 4px;margin:2px 0 1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cp-com{font-size:7pt;color:#33434c}
+.cp-rod{display:flex;justify-content:space-between;gap:10px;font-size:7.5pt;color:#4a5a63;margin-top:5px}
 body.imp-quadro #qg-imp{page:qg}
 /* calendário de postos (16/12) */
 .pc-grade{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px}
@@ -2915,6 +2937,7 @@ function linhasPostos(st,n,ativos,hojeD){
   h+=`<tr class="pst-linha so-tela"><td colspan="${n+5}" style="padding:5px 8px;font-size:11px">
     <button class="btn mini sec" onclick="distribuirPostosMes('${st.id}')">Distribuir postos do mês</button>
     <button class="btn mini" onclick="imprimirQuadroGrupo('${st.id}')">🖨 Imprimir quadro do grupo</button>
+    <button class="btn mini sec" onclick="imprimirCalPessoas(timeDoGrupoMes('${st.id}'))">🖨 Calendário de cada um</button>
     <span style="margin-left:8px;color:${fu?'var(--terracota)':'var(--fraco)'}">${fu?`<b>${fu}</b> posto(s)-dia sem ninguém neste mês.`:'Todos os postos cobertos nos dias abertos.'}
     Para trocar à mão, use os pincéis de posto na bolha.</span></td></tr>`;
   return h;
@@ -3966,7 +3989,9 @@ function renderPostosCal(){
     <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:12px">
       <div style="display:flex;gap:8px;flex-wrap:wrap">${!prot&&gFixo?`<button class="btn sec mini" onclick="pcalSoltar()">Devolver os dias ao automático</button>`:''}
         ${horarioLigado(c)?`<button class="btn sec mini" onclick="fecharPostosCal();abrirHorario('${c.id}')">Horário…</button>`:''}
-        ${gFixo?`<button class="btn sec mini" onclick="fecharPostosCal();imprimirQuadroGrupo('${gFixo}')">🖨 Imprimir quadro do grupo</button>`:''}</div>
+        <button class="btn sec mini" onclick="fecharPostosCal();imprimirCalPessoas(['${c.id}'])">🖨 Imprimir este calendário</button>
+        ${gFixo?`<button class="btn sec mini" onclick="fecharPostosCal();imprimirCalPessoas(timeDoGrupoMes('${gFixo}'))">🖨 Calendário de todos do grupo</button>
+        <button class="btn sec mini" onclick="fecharPostosCal();imprimirQuadroGrupo('${gFixo}')">🖨 Imprimir quadro do grupo</button>`:''}</div>
       <button class="btn" onclick="fecharPostosCal()">Pronto</button></div></div>`;
 }
 /* escolher posto à mão = a pessoa trabalha nesse dia: trava o turno também,
@@ -4040,6 +4065,62 @@ function htmlQuadroGrupo(gid){
   });
   h+=`<div class="qg-rod">½ = dia dividido: começa num posto e termina no outro (→ indica para onde vai; ← de onde veio). Horário do dia de cada um: o individual, se houver; senão o do turno.</div></div>`;
   return h;
+}
+/* ============ CALENDÁRIO INDIVIDUAL DO TRIO (impressão, 18/12) ============
+   Uma folha A4 deitada por pessoa, no formato do calendário de postos: em cada
+   dia o turno e o horário, ONDE trabalha (Padaria/Confeitaria/Copa, ou o setor
+   do dia) e com quem. Para entregar a cada colaborador e orientar o rodízio. */
+function htmlCalPessoa(cid){
+  const c=colabDe(cid); if(!c)return '';
+  const n=nDias(), off=dsem(1), sd=setorDe(c.setorId);
+  const nomeCurto=q=>ehFolguista(q)&&typeof apelidoFolg==='function'?apelidoFolg(q):q.nome.split(' ')[0];
+  const cont={}; let trabDias=0;
+  let cel='';
+  for(let i=0;i<off;i++)cel+='<div class="cp-d cp-vz"></div>';
+  for(let d=1;d<=n;d++){
+    const v=getE(c.id,d), t=turnoEf(c.id,d), af=afastadoNoDia(c.id,d), trab=ehTurno(v)&&!faltou(c.id,d)&&!af;
+    let corpo='', cls='';
+    if(!trab){
+      const st=v==='F'?'FOLGA':v==='FER'?'FÉRIAS':af?'AFASTADO':faltou(c.id,d)?'FALTA':'—';
+      cls=v==='F'?' cp-folga':v==='FER'||af?' cp-fer':'';
+      corpo=`<div class="cp-st">${st}</div>`;
+    }else{
+      trabDias++;
+      const hd=horarioDiaEm(c,mesAtivo,d), hor=hd?txtHorario(hd):(t?`${t.inicio}–${t.fim}`:'');
+      const g=grupoDoDia(c,d), sc=cobreNoDia(c.id,d);
+      let onde='', cor=sd.cor||'#1b4965', com=[];
+      if(g){ const l=postosNoDia(c.id,d), ps=l.map(pid=>postoPorId(g,pid)).filter(Boolean);
+        if(ps.length){ onde=ps.map(p=>esc(p.nome)).join(' › '); cor=ps[0].cor||cor; ps.forEach(p=>cont[p.nome]=(cont[p.nome]||0)+(ps.length>1?.5:1));
+          const cob=coberturaPostos(g,d); l.forEach(pid=>(cob[pid]||[]).forEach(q=>{if(q.id!==c.id&&!com.includes(q))com.push(q);})); }
+        else onde='posto a definir'; }
+      else{ const sx=setorDe(sc||c.setorId); onde=esc(sx.nome.trim()); cor=sx.cor||cor; cont[sx.nome.trim()]=(cont[sx.nome.trim()]||0)+1; }
+      corpo=`<div class="cp-t"><b>${esc(t?.cod||'')}</b> ${esc(t?.nome||'')}</div><div class="cp-h">${esc(hor)}</div>
+        <div class="cp-onde" style="background:${cor}">${onde}</div>${com.length?`<div class="cp-com">com ${com.map(q=>esc(nomeCurto(q))).join(', ')}</div>`:''}`;
+    }
+    cel+=`<div class="cp-d${cls}${dsem(d)===6?' cp-dom':''}"><div class="cp-n">${d}<span>${DC[dsem(d)]}</span></div>${corpo}</div>`;
+  }
+  const resumo=Object.entries(cont).map(([k,v])=>`<b>${esc(k)}</b> ${String(v).replace('.5','½')}`).join(' · ');
+  return `<div class="cp-pag"><div class="cp-cab"><div><div class="cp-nome">${esc(c.nome)}</div>
+      <div class="cp-sub">${esc(c.cargo||'')} · ${esc(sd.nome.trim())}</div></div>
+      <div style="text-align:right"><div class="cp-mes">${esc(rotMes())}</div><div class="cp-sub">a bela Sintra · ${trabDias} dia(s) de trabalho${resumo?' · '+resumo:''}</div></div></div>
+    <div class="cp-grade">${DIAS.map(x=>`<div class="cp-hd">${esc(x)}</div>`).join('')}${cel}</div>
+    <div class="cp-rod"><span>"›" = o dia é dividido: começa no primeiro posto e termina no segundo. Mudança de escala só com aviso da gerência.</span>
+      <span>Ciente: ______________________________ &nbsp; Data: ___/___/____</span></div></div>`;
+}
+function imprimirCalPessoas(ids){
+  ids=(ids||[]).filter(id=>colabDe(id)); if(!ids.length)return alert('Ninguém para imprimir.');
+  let box=document.getElementById('qg-imp'); if(!box){box=document.createElement('div');box.id='qg-imp';document.body.appendChild(box);}
+  box.innerHTML=ids.map(htmlCalPessoa).join('');
+  document.body.classList.add('imp-quadro');
+  const fim=()=>{document.body.classList.remove('imp-quadro');box.innerHTML='';removeEventListener('afterprint',fim);};
+  addEventListener('afterprint',fim);
+  setTimeout(()=>window.print(),60);
+}
+/* o time que passa pelo grupo no mês: os do grupo + quem vem de fora (folguista/emprestado) */
+function timeDoGrupoMes(gid){
+  const ids=new Set(EQ().filter(c=>c.setorId===gid&&c.naEscala!==false).map(c=>c.id));
+  for(let d=1;d<=nDias();d++)timeGrupoDia(gid,d).forEach(c=>{if(ehTurno(getE(c.id,d)))ids.add(c.id);});
+  return [...ids];
 }
 function imprimirQuadroGrupo(gid){
   if(!gid)gid=D.setores.find(s=>ehGrupo(s.id))?.id; if(!gid)return alert('Nenhum grupo com postos.');
